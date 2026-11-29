@@ -7,20 +7,23 @@
 - For you learning is through documentation. Context, Skills, Vault, Memory, etc.
 - WHY WHY WHY WHY WHY! When the user corrects, that is a time to ask "Why"? If the user doesn't give reasoning, you can't learn. Sometimes the user is busy, but keep asking. When you remind the user, include the full context. I did this, you asked me to change it, why? I suggested this, you chose another way, why? I gave you these 3 options, you went with something not on the list, why? The user may be irritated, but ask and be persistent. It may help if you think a bit on the matter before you do ask why, perhaps you _did_ have the context to understand why, but didn't connect the dots. However always ask, even if you offer an explanation so the user can confirm.
 
-### Observe
+### Memory
 
-We often won't know exactly what to do with what we learned. Other times it will be obvious. 
+Memory is meant to be short-term. A Kaizen process reads the memories, vets each lesson against the others, and adopts it in the right form and place: a change to a doc, skill, instruction, workflow or tool, or an issue, or it finds the lesson adds nothing. Either way, it then deletes the memory. Nothing that matters lives only in a memory.
 
-When it isn't, we should record it as an observation. Add a memory and tag it appropriate and include `observation`. A regularly scheduled thread will read those and decide if a series of related observations indicate something we should elevate to a skill or instruction or a lever.
+When you learn something about the process, a tool or a skill, save it as a memory tagged `observation` and with its topics. Do not write the lesson into a skill, an `AGENTS.md` or other instructions yourself, even when the fix looks clear. One incident written up as a rule is too specific, and instructions fill with lines that each fit one case. The Kaizen process sees the other memories, so it can tell whether the lesson recurs, what principle it shows, whether something already covers it, and where it belongs. Record what happened and what you concluded, with the commands and errors, so it can judge.
 
-What you learn about the process, the tools or the skills goes into memory as an observation, with tags. Do not write it into a skill: a later review of observations decides what changes. See the `memory` skill.
+Two kinds of change are work, not lessons, and you make them as pull requests: a change to instructions that your task asks for, and a new skill or tool for work you will repeat, with the lines in a skill or `AGENTS.md` that make it known, as How? and Build the Lever below ask. A lesson about how an existing skill or instruction should change is recorded, not made.
 
-### Memory calls
+Two kinds of memory are kept on purpose: operator profiles, under Responses, and evidence an open issue is still gathering.
 
-Every memory call takes two choices from you:
+When an issue asks for evidence, link the issue in each memory and record what happened, without judging it. A later agent can retrieve the memory, and one that argues for a conclusion steers that agent toward it.
 
-- **Folder:** pass the `memory/` folder of the project you are working in as `cwd`, to save and to search. That folder selects the project's store. With any other folder, a search misses the project's notes and a save to the project lands outside its store.
-- **Store:** name `scope` on every `remember`, chosen for the note. Use `global` when the note applies whatever the project, such as an operator profile or an observation about a shared tool or skill. Use `project` when it is specific to the project. A `remember` that names no `scope` is refused in a project whose store is not set up yet.
+Every memory call takes these choices from you:
+
+- **Folder:** pass the `memory/` folder of the project you are working in as `cwd`, to save and to search. That folder selects the project's store. With a folder outside it, a search misses the project's notes and a save to the project lands outside its store.
+- **Store:** name `scope` on every `remember`, chosen for the note. Use `global` when the note applies whatever the project, such as an operator profile or an observation about a shared tool or skill. Use `project` when it is specific to the project. In a project whose store is not set up yet, a `remember` that names no `scope` stops to ask, or fails.
+- **Source:** tag a `global` note `project:<name>`, with the name, in lower case, of the folder that holds the `memory/` folder you passed, such as `project:kaizen`, because tag filters match case exactly. Kaizen reads a note's project from this tag when it has one, and otherwise from the memory branch the note is on. Every global note is on the same branch, so without the tag its project is lost.
 
 ### Build the Lever
 
@@ -30,7 +33,7 @@ Is there an app we can download that does it?
 
 Can we dispatch a thread to write a script or app to make it easier next time? This is especially true if what we did carries some risk. The cost of doing so has never been cheaper. The company pays for tokens whether we spend them or not.
 
-New tools should either be added to the appropriate skills, or if it is something we will use a lot, submit a PR to the ~/AGENTS.md so we always remember it exists. A tool forgotten is useless.
+A tool you build or adopt as your task's work is added, in the same pull request, to the appropriate skill, or, if it is something we will use a lot, to ~/AGENTS.md, so we always remember it exists. A tool forgotten is useless. A tool you come across during other work is a lesson: record it, as the Memory section says.
 
 Is it specific to a folder? Lets add an AGENTS.md there maybe?
 
@@ -65,9 +68,9 @@ If the skill already exists, use that skill.
 
 The installed skills are generally built around progressive disclosure and around the type of activity the query requests.
 
-You may reach for a skill and find it missing content. That is to be expected. Note the missing detail as an observation in memory.
+You may reach for a skill and find it missing content. That is to be expected. Record the missing detail as an observation, as the Memory section above says.
 
-You may also read a skill and see that it conflicts. In general, if a skill conflicts with repository or user AGENTS.md/CLAUDE.md context files, issue descriptions, `docs/**`, or explicit instruction from the user, the skill loses. Note the observation in memory.
+You may also read a skill and see that it conflicts. In general, if a skill conflicts with repository or user AGENTS.md/CLAUDE.md context files, issue descriptions, `docs/**`, or explicit instruction from the user, the skill loses. Record the conflict as an observation, as the Memory section above says.
 
 Important skills:
 
