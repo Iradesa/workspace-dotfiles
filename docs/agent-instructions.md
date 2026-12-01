@@ -11,7 +11,8 @@ I layer context files:
 
 This is common, general information about me, my values, how I work, and how agents should work with me.
 
-It is `.includes/CORE-INSTRUCTIONS.md`, which chezmoi includes at the top of each harness file.
+It is `.includes/CORE-INSTRUCTIONS.md`, which chezmoi includes at the top of each harness file through `.chezmoitemplates/instructions.md`. A fork's
+operator notes in `.includes/fork/*.md` follow it in a `<fork-instructions>` tag; see [Fork overlay](fork-overlay.md).
 
 ## Harness
 
@@ -20,8 +21,8 @@ These files provide harness/provider specific instructions. This helps shape age
 - `~/.claude/CLAUDE.md`: Claude Code
 - `~/.codex/AGENTS.md`: Codex
 - `~/.pi/agent/AGENTS.md`: pi
-
-Grok (`~/.grok/AGENTS.md`) is deferred until I have access.
+- `~/.grok/AGENTS.md`: Grok
+- `~/.gemini/AGENTS.md`: Antigravity (see [Antigravity](antigravity.md))
 
 ## Workspace
 
@@ -42,3 +43,10 @@ They generally contain the following sections:
 - Thar be dragons. Common _agentic_ failures _specific to this repository_.
 
 Everything else the agent can discover in standard places in the repo.
+
+## Skills
+
+`skills sync` builds the shared skills with `/skills` and each project's
+`.skills/` overlay. Claude Code, Codex and Pi discover the generated tree through
+their home-directory skills views. See [Skills](skills.md) for the source clone,
+worktrees, updates and migration.

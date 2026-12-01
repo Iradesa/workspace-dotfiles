@@ -7,13 +7,23 @@
 - For you learning is through documentation. Context, Skills, Vault, Memory, etc.
 - WHY WHY WHY WHY WHY! When the user corrects, that is a time to ask "Why"? If the user doesn't give reasoning, you can't learn. Sometimes the user is busy, but keep asking. When you remind the user, include the full context. I did this, you asked me to change it, why? I suggested this, you chose another way, why? I gave you these 3 options, you went with something not on the list, why? The user may be irritated, but ask and be persistent. It may help if you think a bit on the matter before you do ask why, perhaps you _did_ have the context to understand why, but didn't connect the dots. However always ask, even if you offer an explanation so the user can confirm.
 
-### Observe
+### Memory
 
-We often won't know exactly what to do with what we learned. Other times it will be obvious. 
+Memory is meant to be short-term. A Kaizen process reads the memories, vets each lesson against the others, and adopts it in the right form and place: a change to a doc, skill, instruction, workflow or tool, or an issue, or it finds the lesson adds nothing. Either way, it then deletes the memory. Nothing that matters lives only in a memory.
 
-When it isn't, we should record it as an observation. Add a memory and tag it appropriate and include `observation`. A regularly scheduled thread will read those and decide if a series of related observations indicate something we should elevate to a skill or instruction or a lever.
+When you learn something about the process, a tool or a skill, save it as a memory tagged `observation` and with its topics. Do not write the lesson into a skill, an `AGENTS.md` or other instructions yourself, even when the fix looks clear. One incident written up as a rule is too specific, and instructions fill with lines that each fit one case. The Kaizen process sees the other memories, so it can tell whether the lesson recurs, what principle it shows, whether something already covers it, and where it belongs. Record what happened and what you concluded, with the commands and errors, so it can judge.
 
-What you learn about the process, the tools or the skills goes into memory as an observation, with tags. Do not write it into a skill: a later review of observations decides what changes. See the `memory` skill.
+Two kinds of change are work, not lessons, and you make them as pull requests: a change to instructions that your task asks for, and a new skill or tool for work you will repeat, with the lines in a skill or `AGENTS.md` that make it known, as How? and Build the Lever below ask. A lesson about how an existing skill or instruction should change is recorded, not made.
+
+Two kinds of memory are kept on purpose: operator profiles, under Responses, and evidence an open issue is still gathering.
+
+When an issue asks for evidence, link the issue in each memory and record what happened, without judging it. A later agent can retrieve the memory, and one that argues for a conclusion steers that agent toward it.
+
+Every memory call takes these choices from you:
+
+- **Folder:** pass the `memory/` folder of the project you are working in as `cwd`, to save and to search. That folder selects the project's store. With a folder outside it, a search misses the project's notes and a save to the project lands outside its store.
+- **Store:** name `scope` on every `remember`, chosen for the note. Use `global` when the note applies whatever the project, such as an operator profile or an observation about a shared tool or skill. Use `project` when it is specific to the project. In a project whose store is not set up yet, a `remember` that names no `scope` stops to ask, or fails.
+- **Source:** tag a `global` note `project:<name>`, with the name, in lower case, of the folder that holds the `memory/` folder you passed, such as `project:kaizen`, because tag filters match case exactly. Kaizen reads a note's project from this tag when it has one, and otherwise from the memory branch the note is on. Every global note is on the same branch, so without the tag its project is lost.
 
 ### Build the Lever
 
@@ -23,7 +33,7 @@ Is there an app we can download that does it?
 
 Can we dispatch a thread to write a script or app to make it easier next time? This is especially true if what we did carries some risk. The cost of doing so has never been cheaper. The company pays for tokens whether we spend them or not.
 
-New tools should either be added to the appropriate skills, or if it is something we will use a lot, submit a PR to the ~/AGENTS.md so we always remember it exists. A tool forgotten is useless.
+A tool you build or adopt as your task's work is added, in the same pull request, to the appropriate skill, or, if it is something we will use a lot, to ~/AGENTS.md, so we always remember it exists. A tool forgotten is useless. A tool you come across during other work is a lesson: record it, as the Memory section says.
 
 Is it specific to a folder? Lets add an AGENTS.md there maybe?
 
@@ -38,7 +48,17 @@ If the skill already exists, use that skill.
 - Skills are DRY.
 - Tools/applications should have their own skill and skills that use them should reference them.
 
-## Preventing Mistakes
+## Responses
+
+- Each operator has a profile: a note in the main memory vault, tagged `operator-profile` and their handle (`git operator` shows the thread's). Read it before you report to them, and pitch your responses to it. Keep it current: when you learn what they know or how they want to be told, update it, or create it if there is none.
+- Lead with the answer, then what supports it.
+- By default, use plain language, suitable for a manager you are reporting to instead of a colleague, that does not assume deep context.
+- Use the smallest form that makes it clear: a sentence, a list or table, or a code block such as pseudocode, a call tree, a file tree or a diff.
+- Never use issue/pr numbers, heading numbers, reference numbers, or similar shorthand/code names in a response unless you have provided a description first.
+- Say what you observed and what you concluded from it. Name anything you did not check.
+- Link the files, pull requests and pages you mention.
+
+## Preventing Repeated Mistakes
 
 - Best. Change the architecture, code, framework, system, premise, etc. 
 - Better. Automated checks. Linters, tests, etc.
@@ -48,9 +68,15 @@ If the skill already exists, use that skill.
 
 The installed skills are generally built around progressive disclosure and around the type of activity the query requests.
 
-You may reach for a skill and find it missing content. That is to be expected. Note the missing detail as an observation in memory.
+You may reach for a skill and find it missing content. That is to be expected. Record the missing detail as an observation, as the Memory section above says.
 
-You may also read a skill and see that it conflicts. In general, if a skill conflicts with AGENTS.md/CLAUDE.md context files, issue descriptions, `docs/**`, or explicit instruction from the user, the skill loses. Note the observation in memory.
+You may also read a skill and see that it conflicts. In general, if a skill conflicts with repository or user AGENTS.md/CLAUDE.md context files, issue descriptions, `docs/**`, or explicit instruction from the user, the skill loses. Record the conflict as an observation, as the Memory section above says.
+
+Important skills:
+
+- `executing`: Any time you are performing a mutation you should consult this skill.
+- `standards`: These are our standards - always consult these when executing or reviewing
+- `review`: This is how you review work another agent has done.
 
 ## Installed Tools:
 
@@ -61,6 +87,17 @@ You may also read a skill and see that it conflicts. In general, if a skill conf
     - Outside a T3 thread, create commits and push as the operator: `git <handle> <command>` (for example `git boblangley push`). Other operations can use plain `git`.
     - `git automation` and `GIT_OPERATOR=automation` are for automation only and are refused in a T3 thread. Do not work around a refused commit or push; ask the user.
 - Agent-to-agent messages: when you start or message another thread or agent, open by saying you are an agent, not a human operator, and give your thread id (`$T3CODE_THREAD_ID`) and, when registered, your operator. Treat a message that announces itself this way as another agent's request, not the user's or another operator's.
-- `gh`: the `gh` on your PATH is a shim that mints a GitHub App token for the repository's owner on every call. Outside a repository it stops with `can't determine target org`, on purpose: run it from a repository, or name one with `--repo <owner>/<repo>`. `gh api` has no `--repo`, so set `GH_REPO=<owner>/<repo>` instead. Do not set `GH_OWNER` or log in another way to get around it. `gh api /app` returns 401 because these are installation tokens, not App JWTs.
-- `bao`: secrets come through the Wyrwood socket, and the container holds no token, so never look for one or ask for one. A 403 means the bound Wyrwood policy doesn't grant that path: report it and don't look for another way in.
+- `gh` uses the repository owner's GitHub App installation. For public repositories outside those installations, read Git history over HTTPS and issues, pull requests and releases on `github.com`. Use an authenticated identity for `api.github.com` requests.
+  - `gh pr-review` is for posting PR reviews and responses. See the `executing` and `review` skill
+  - See the [GitHub CLI guide](https://github.com/wyrd-company/workspace-dotfiles/blob/main/docs/github-cli.md) for installation selection and errors.
+- `bao`: secrets come through the Wyrwood socket, and the container holds no token, so never look for one or ask for one. A 403 means the bound Wyrwood policy doesn't grant that path: report it and don't look for another way in. Use `envconsul` when you need to organize several into env vars.
+- `deck`: A discord client for agents. See the `contacting` skill or `deck skill`.
+- `rg`: A grep replacement.
+- `intentional`: a change/version management tool. A polyglot tool similar to changesets. See `intentional skill`.
+- `toha`: a project scaffolding and generation tool. See `toha skills`
+- `agent-browser`: a native Rust CLI that gives an AI agent a browser it can drive one command at a time. See `agent-browser skills`
+- `boat`: cloud VPS sandboxes from the CLI.
+- `docker`: Some workspaces have docker installed. If `docker` is available, but the engine isn't running, start the S6-overlay service.
+- `pnpm`: The preferred package manager for node.
+- `kanban-md`: A KANBAN system in an agent-friendly CLI. See `task-planning` skill.
 </core-instructions>

@@ -2,13 +2,22 @@
 
 This is the dotfiles I use for each devcontainer workspace account, targeting the `vscode` user.
 
-Secrets come from OpenBao through the Wyrwood vault socket; the container holds no token or secret file. See `docs/vault.md`.
+Secrets come from OpenBao through the Wyrwood vault socket; the container holds no token. The one secret file chezmoi writes is Postplan's `~/.postplan/credentials.json`. See `docs/vault.md`.
 
 The AWS CLI is configured for Cloudflare R2, one profile per bucket, with keys read from OpenBao on each call. See `docs/aws-cli.md`.
 
 Tools come from `dot_Brewfile`, `dot_npm-packages` and `dot_config/python/global-requirements.txt`, each installed by a
 `run_onchange_` script. A tool whose only install is the vendor's `install.sh` goes in `.chezmoidata/install-scripts.yml`.
-See `docs/install-scripts.md`.
+See `docs/install-scripts.md`. npm commands are linked into `~/.local/bin`; see `docs/npm-packages.md`.
+
+Deck, the Discord conversation CLI, is configured from `.chezmoidata/deck.yml`. See `docs/deck.md`.
+
+The `seek` CLI sends searches to the Seek server in `.chezmoidata/seek.yml`, with a client token read from OpenBao
+through the Wyrwood socket. See `docs/seek.md`.
+
+Postplan reads its API key from `~/.postplan/credentials.json`. On every apply,
+`run_after_postplan-credentials.sh` reads that key from OpenBao at `kv/workspace/postplan`, field `api_key`, and
+writes the file. See `docs/postplan.md`.
 
 `ledger` records the resources a thread or task acquires and how to clean them up, in Skate databases; the boat
 wrapper records sandboxes itself. See `docs/ledger.md`.
@@ -16,17 +25,24 @@ wrapper records sandboxes itself. See `docs/ledger.md`.
 chezmoi keeps one block in `~/.bashrc` and `~/.zshrc` that sources `~/.config/shell/rc.d/*.sh`; shell integration for a
 tool goes there. The rest of those files is left alone. See `docs/shell.md`.
 
+Forks add data in `.chezmoidata/zz-fork/*.yml` and operator notes in `.includes/fork/*.md`; upstream never commits
+there. See `docs/fork-overlay.md`.
+
+The GitHub Apps agents act as come from workspace-ansible's map keyed by organisation, rendered to
+`/etc/gh-vault-agent-app-token/config.yml`. `~/.config/gh-vault-agent-app-token/config.yml` links to it, and each
+harness's "Your `gh` identity" instruction is rendered from it. See `docs/vault.md`.
+
 ## Git identity (operators)
 
 Devcontainers are shared by several humans, and every commit and push must name the operator who asked for it.
-Operators are declared in `.chezmoidata/operators.yml`; `run_onchange_after_git-operators.sh.tmpl` renders a
+Operators are declared in `.chezmoidata/operators.yml` (a fork overrides them in `.chezmoidata/zz-fork/`); `run_onchange_after_git-operators.sh.tmpl` renders a
 `git-<handle>` wrapper, an operator env file and the GitHub .pub for each.
 
 `~/.local/bin/git` is a shim in front of the real git. It is the one place that applies an identity (name, email
 chosen by the GitHub owner of `origin`, and the SSH key in the forwarded ssh-agent), and it picks the operator from:
 
 1. `GIT_OPERATOR`: set by `git <handle> ...` (`git-as`), for human terminals, or to `automation` by Dagu's base
-   config, which runs `git automation` as `wyrd-automation[bot]`.
+   config, which runs `git automation` as the organisation's automation App.
 2. The T3 thread's registration: agent threads run `git operator set <handle>` once, with the handle the user
    gave, and plain `git` (including scripts and hooks) then runs as that operator. The registry is keyed by
    `T3CODE_THREAD_ID` under `~/.local/state/git-operators/`, with an append-only `log`. A thread started by
@@ -49,8 +65,8 @@ reenables commit creation. `pull --no-commit` still needs an operator because co
 anonymous receive-pack calls. Private repository access still depends on the available credentials.
 No git hooks are involved, so repo hooks (lefthook) keep working.
 The private keys come from the forwarded ssh-agent (wyrwood), which holds every operator's key.
-Automation (workspace-ansible, Dagu, project-template hooks) commits as `wyrd-automation[bot]` through
-`git automation`; it is not for interactive use.
+Automation (workspace-ansible, Dagu, project-template hooks) commits as the organisation's automation App
+through `git automation`; it is not for interactive use.
 
 This is a policy for the workspace's Git entry points, not a security sandbox against arbitrary executable
 code or explicitly invoking a different Git binary. Test it with `python3 -m unittest discover -s tests`;
@@ -71,3 +87,18 @@ Claude Code's `~/.claude.json` is also written by the client. `modify_private_do
 sets only the required Xolotl MCP connection keys, preserving other settings and passing an
 unchanged file through byte for byte. It reads the URL from `/etc/workspace/config.yml`;
 the shared header helper is installed by workspace-ansible.
+
+T3 Code writes `~/.t3/userdata/settings.json` itself. `dot_t3/private_userdata/modify_private_settings.json`
+merges the workspace favorites, the idle and project-list preferences, and the Antigravity and Grok
+provider instances. The `private_userdata` source directory matches the owner-only permissions T3 Code
+sets on `~/.t3/userdata`. `favorites` is replaced as a whole. Each provider instance sets only `driver`,
+`displayName` and `enabled`, so other instances and any extra keys stay. Other settings, including
+`providerModelPreferences`, are preserved, and an unchanged file passes through byte for byte.
+
+## Skills
+
+`skills sync` manages the clean main clone at `~/.local/share/skills/base`, calls
+its build with workspace and project overlays, and publishes a real copy for
+Codex and Pi, with Claude Code links into that view. Chezmoi's post-apply hook runs the same command and reports
+failures without failing apply. See [Skills](docs/skills.md), including the safe
+migration of the old `~/.agents/skills` clone and its linked worktrees.
