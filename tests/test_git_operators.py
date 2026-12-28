@@ -19,6 +19,28 @@ T3_SNAPSHOT_IDENTITY = {
     "GIT_COMMITTER_NAME": "T3 Code",
     "GIT_COMMITTER_EMAIL": "t3code@users.noreply.github.com",
 }
+# The contract of the helper of Kiroshi's Git Identity: it calls KIROSHI_REAL_GIT or the next git on PATH, marks its calls with
+# KIROSHI_GIT_SHIM_DEPTH, stops commits and pushes of a thread without a record, and names the identity with `-c`.
+HELPER = r"""#!/usr/bin/env bash
+self=$(cd -P -- "$(dirname -- "$0")" && pwd)
+export KIROSHI_GIT_SHIM_DEPTH=$((${KIROSHI_GIT_SHIM_DEPTH:-0} + 1))
+IFS=: read -r -a dirs <<<"$PATH"
+next=$KIROSHI_REAL_GIT
+for dir in "${dirs[@]}"; do [ -n "$next" ] || [ "$dir" = "$self" ] || [ ! -x "$dir/git" ] || next=$dir/git; done
+[ -n "${T3CODE_THREAD_ID:-}" ] || exec "$next" "$@"
+prefix=() alias=
+while [ "$1" = -c ]; do prefix+=(-c "$2"); case "$2" in alias.save=*) alias=${2#alias.save=} ;; esac; shift 2; done
+case "$1:$alias" in
+  save:!*) PATH="$self:$PATH" exec sh -c "${alias#!}" ;;
+  save:*) eval "set -- $alias" ;;
+esac
+case "$1" in commit | push | rebase) ;; *) exec "$next" "${prefix[@]}" "$@" ;; esac
+record=$HOME/.local/state/kiroshi-git-identity/threads/$T3CODE_THREAD_ID.json
+[ -r "$record" ] || { echo "git: '$1' needs a Git identity" >&2; exit 1; }
+name=$(sed -n 's/^  "name": "\(.*\)",$/\1/p' "$record") email=$(sed -n 's/^  "defaultEmail": "\([^"]*\)",*$/\1/p' "$record")
+export GIT_COMMITTER_NAME=$name GIT_COMMITTER_EMAIL=$email
+exec "$next" "${prefix[@]}" -c user.name="$name" -c user.email="$email" "$@"
+"""
 
 
 class GitOperatorTests(unittest.TestCase):
@@ -91,19 +113,21 @@ class GitOperatorTests(unittest.TestCase):
         )
         self.env = {
             key: value for key, value in os.environ.items()
-            if not key.startswith(("GIT_", "T3CODE_", "WYRD_", "XDG_"))
+            if not key.startswith(("GIT_", "KIROSHI_", "T3CODE_", "WYRD_", "XDG_"))
             and key not in {"OPERATOR", "SSH_AUTH_SOCK"}
         }
         self.env.update(
             HOME=str(self.home),
             PATH=str(self.bin) + os.pathsep + os.environ["PATH"],
             WYRD_REAL_GIT=REAL_GIT,
+            WYRD_KIROSHI_STATE=str(self.root / "kiroshi"),
             GIT_CONFIG_NOSYSTEM="1",
             GIT_ALLOW_PROTOCOL="file:ssh",  # SSH resolves to the fixture above
             GIT_TERMINAL_PROMPT="0",
             GIT_EDITOR="true",
             GIT_SEQUENCE_EDITOR="true",
         )
+        self.package = self.root / "kiroshi/agent-packages/wyrd.git-identity/0.3.0"
         self.repo = self.root / "repo"
         self.repo.mkdir()
         self.run_git("init", "-q", "-b", "main", check=True)
@@ -665,6 +689,179 @@ class GitOperatorTests(unittest.TestCase):
         self.run_git("commit", "--allow-empty", "-qm", "by the person", thread=True, check=True)
         self.assertEqual(self.run_git("log", "-1", "--format=%cn").stdout.strip(), "Selected Person")
         self.assertIn("already commits as person", self.set_token().stdout)
+
+    def behind_helper(self, *args, thread="test-thread", settings=None, check=False, front=False):
+        """Run git where Kiroshi runs its Git Identity plugin: the Agent has unpacked the package, without file modes.
+
+        The stand-in keeps the parts of the helper's contract that the shim relies on. To run the real one instead, set
+        KIROSHI_GIT_IDENTITY_SHIM to the `shim` folder of the plugin's package. `front` puts it in front of the shim on
+        PATH, as the plugin's own installer does.
+        """
+        helper = self.package / "shim"
+        if not helper.exists():
+            real = os.environ.get("KIROSHI_GIT_IDENTITY_SHIM")
+            helper.mkdir(parents=True)
+            for name, stand_in in (("git", HELPER), ("kiroshi-git-identity", '#!/bin/sh\necho "copied: $*"\n')):
+                (helper / name).write_text((Path(real) / name).read_text() if real else stand_in)
+                (helper / name).chmod(0o600)
+        # The shim has to find the real git behind itself, and not the shim of the workspace that runs the tests
+        path = [str(self.bin), str(Path(REAL_GIT).parent), *(
+            folder for folder in os.environ["PATH"].split(os.pathsep) if folder != os.path.expanduser("~/.local/bin"))]
+        env = {**self.env, "PATH": os.pathsep.join([str(helper)] * front + path), **(settings or {})}
+        del env["WYRD_REAL_GIT"]
+        if thread:
+            env["T3CODE_THREAD_ID"] = thread
+        return subprocess.run([str((helper if front else self.bin) / "git"), *args], cwd=self.repo, env=env, text=True,
+                              capture_output=True, check=check, timeout=10)
+
+    def give_identity(self, thread="test-thread"):
+        records = self.home / ".local/state/kiroshi-git-identity/threads"
+        records.mkdir(parents=True, exist_ok=True)
+        (records / f"{thread}.json").write_text(
+            '{\n  "version": 2,\n  "name": "Kiroshi Person",\n  "defaultEmail": "kiroshi@example.test"\n}\n')
+
+    def last_commit(self):
+        return self.run_git("log", "-1", "--format=%an <%ae>|%cn <%ce>", check=True).stdout.strip()
+
+    def test_behind_git_identity_the_person_it_names_commits(self):
+        person = "Kiroshi Person <kiroshi@example.test>"
+        self.run_git("operator", "set", "person", thread=True, check=True)
+        commit = ("commit", "--allow-empty", "-qm", "by the person")
+        result = self.behind_helper(*commit)
+        self.assertNotEqual(result.returncode, 0)  # a registered operator does not stand in for an identity
+        self.give_identity()
+        for command in (commit, ("-c", "alias.save=commit --allow-empty -qm aliased", "save"),
+                        ("-c", "alias.save=!git commit --allow-empty -qm shell", "save")):
+            with self.subTest(command=command):
+                self.behind_helper(*command, check=True)
+                self.assertEqual(self.last_commit(), f"{person}|{person}")
+        self.behind_helper("status", check=True)
+        self.behind_helper("status", thread="other-thread", check=True)
+
+    @unittest.skipUnless(shutil.which("chezmoi"), "needs chezmoi")
+    def test_the_plugins_page_finds_its_helper_in_use_before_the_plugin_runs(self):
+        """Its check runs as soon as the plugin does, and would ask an owner to install the helper by hand."""
+        state = self.home / ".local/state/kiroshi-git-identity"
+        state.mkdir(parents=True)  # mounted by the workspace template
+        for _ in range(2):  # the second apply, over a folder in use, changes nothing
+            subprocess.run(["chezmoi", "--source", str(ROOT), "--destination", str(self.home), "--config", os.devnull,
+                            "--config-format", "yaml", "--persistent-state", str(self.root / "state.boltdb"), "--no-tty",
+                            "apply", str(state)], check=True, capture_output=True, text=True, timeout=30, env=self.env)
+            self.give_identity()
+        self.assertEqual((state / "helper/running").read_text(), "")
+        self.assertEqual((state / "helper/installed").read_text(), "0\n")
+        self.assertTrue((state / "threads/test-thread.json").exists())
+        self.assertEqual({path.stat().st_mode & 0o777 for path in (state, state / "helper")}, {0o700})
+
+    def test_git_identity_is_turned_on_and_off_in_kiroshi_alone(self):
+        self.run_git("operator", "set", "person", thread=True, check=True)
+        self.give_identity()
+        commit = ("commit", "--allow-empty", "-qm", "who")
+        self.behind_helper(*commit, check=True)
+        self.assertIn("Kiroshi Person", self.last_commit())
+        old = shutil.copytree(self.package, self.package.with_name("0.2.0"))  # left over from before an update
+        (old / "shim/git").write_text("#!/bin/sh\nexit 9\n")
+        os.utime(old / "shim", (1, 1))
+        self.behind_helper(*commit, check=True)
+        shutil.rmtree(old)
+        unpacking = self.package.rename(self.package.with_name("0.4.0.sync-1"))
+        self.run_git(*commit, thread=True, check=True)
+        self.assertIn("Selected Person", self.last_commit())
+        shutil.rmtree(unpacking)
+        self.run_git(*commit, thread=True, check=True)
+        self.assertIn("Selected Person", self.last_commit())
+
+    def test_the_helper_in_front_of_the_shim_works_too(self):
+        self.behind_helper("status", check=True)  # makes the helper executable
+        self.give_identity()
+        self.behind_helper("commit", "--allow-empty", "-qm", "in front", front=True, check=True)
+        self.assertIn("Kiroshi Person", self.last_commit())
+        blocked = self.behind_helper("commit", "--allow-empty", "-m", "blocked", thread=None, front=True)
+        self.assertIn("requires an operator", blocked.stderr)
+
+    def test_a_bots_rebase_keeps_the_bot_and_stops_without_its_token(self):
+        self.run_git("remote", "set-url", "origin", "git@github.com:wyrd-company/example.git", check=True)
+        git = lambda *args, **options: self.behind_helper(*args, **{"check": True, **options})
+        git("operator", "set", "--token", settings={"KYNES_TOKEN": "good"})
+        git("switch", "-qc", "side")
+        git("commit", "--allow-empty", "-qm", "on the side")
+        git("switch", "-q", "main")
+        for number in ("1", "2"):
+            git("commit", "--allow-empty", "-qm", number)
+            git("switch", "-q", "side")
+            before = git("rev-parse", "HEAD").stdout
+            refused = git("rebase", "main", settings={"REVOKED": "yes"}, check=False)
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertEqual(git("rev-parse", "HEAD").stdout, before)
+            git("rebase", "main")
+            self.assertEqual(self.last_commit().count("agent[bot] <"), 2)
+            git("switch", "-q", "main")
+
+    def test_behind_git_identity_a_token_still_makes_the_bot_commit_and_is_checked(self):
+        self.run_git("remote", "set-url", "origin", "git@github.com:wyrd-company/example.git", check=True)
+        self.behind_helper("operator", "set", "--token", settings={"KYNES_TOKEN": "good"}, check=True)
+        bot = "agent[bot] <42+agent[bot]@users.noreply.github.com>"
+        commit = ("commit", "--allow-empty", "-qm", "by the bot")
+        self.behind_helper(*commit, check=True)
+        self.assertEqual(self.last_commit(), f"{bot}|{bot}")
+        self.assertIn("commits as agent[bot]", self.behind_helper("operator", "bot", check=True).stdout)
+        self.assertEqual(self.behind_helper("operator", "show").returncode, 1)
+        self.assertIn("transport 'https' not allowed", self.behind_helper("push", "origin", "HEAD").stderr)
+        before = self.run_git("rev-parse", "HEAD").stdout
+        for command in (commit, ("push", str(self.remote), "HEAD")):
+            result = self.behind_helper(*command, settings={"REVOKED": "yes"})
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("the token is not valid", result.stderr)
+        self.assertEqual(self.run_git("rev-parse", "HEAD").stdout, before)
+        self.behind_helper("status", settings={"REVOKED": "yes"}, check=True)
+        # Somebody who takes the thread over with "Use my identity" replaces the record
+        self.give_identity()
+        self.behind_helper(*commit, settings={"REVOKED": "yes"}, check=True)
+        self.assertIn("Kiroshi Person", self.last_commit())
+        self.assertNotEqual(self.behind_helper("operator", "bot").returncode, 0)
+        again = self.behind_helper("operator", "set", "--token", settings={"KYNES_TOKEN": "good"}, check=True)
+        self.assertIn("has taken this thread over", again.stdout)
+        self.behind_helper(*commit, check=True)
+        self.assertIn("Kiroshi Person", self.last_commit())
+
+    def test_behind_git_identity_a_first_token_takes_the_place_of_an_identity(self):
+        self.run_git("remote", "set-url", "origin", "git@github.com:wyrd-company/example.git", check=True)
+        self.give_identity()  # as opening the thread in T3 Code does
+        self.behind_helper("operator", "set", "--token", settings={"KYNES_TOKEN": "good"}, check=True)
+        self.behind_helper("commit", "--allow-empty", "-qm", "by the bot", check=True)
+        self.assertIn("agent[bot]", self.last_commit())
+
+    def test_behind_git_identity_a_bots_record_is_worth_nothing_without_its_token(self):
+        self.run_git("remote", "set-url", "origin", "git@github.com:wyrd-company/example.git", check=True)
+        self.behind_helper("operator", "set", "--token", settings={"KYNES_TOKEN": "good"}, check=True)
+        copied = self.behind_helper("operator", "set", "--from", "test-thread", thread="child-thread")
+        self.assertEqual(copied.returncode, 1)
+        self.assertIn("not copied", copied.stderr)
+        records = self.home / ".local/state/kiroshi-git-identity/threads"
+        shutil.copy(records / "test-thread.json", records / "child-thread.json")  # with the plugin's own command
+        for command in (("commit", "--allow-empty", "-m", "blocked"), ("push", str(self.remote), "HEAD")):
+            result = self.behind_helper(*command, thread="child-thread")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("holds no Kynes token", result.stderr)
+
+    def test_behind_git_identity_git_operator_leaves_people_to_it(self):
+        self.assertEqual(self.behind_helper("operator", "show").returncode, 1)
+        self.give_identity()
+        self.assertEqual(self.behind_helper("operator", "show", check=True).stdout.strip(),
+                         "Kiroshi Person <kiroshi@example.test>")
+        refused = self.behind_helper("operator", "set", "person")
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("Use my identity", refused.stderr)
+        self.behind_helper("operator", "set", "--from", "test-thread", thread="other-thread", check=True)
+
+    def test_behind_git_identity_terminals_and_automation_keep_the_shims_rules(self):
+        blocked = self.behind_helper("commit", "--allow-empty", "-m", "blocked", thread=None)
+        self.assertIn("requires an operator", blocked.stderr)
+        self.behind_helper("person", "commit", "--allow-empty", "-qm", "named", thread=None, check=True)
+        self.assertIn("Selected Person", self.last_commit())
+        self.behind_helper("commit", "--allow-empty", "-qm", "unattended", thread=None,
+                           settings={"OPERATOR": "automation"}, check=True)
+        self.assertIn("bot <bot@example.test>", self.last_commit())
 
     def test_automation_commits_and_pulls_outside_threads(self):
         settings = {"OPERATOR": "automation", "EXPECT_CLEARED_SELECTORS": "yes"}
