@@ -8,4 +8,5 @@
 operators:
   - handle: iradesa
     name: Katelyn Langley
+    github_login: Iradesa
     github_pubkey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL9kRloIUhdc73ASY22snIUPvZBVe9NORSkuPiNt9k5f ssh-operator-iradesa"
