@@ -1,0 +1,6 @@
+# Files that earlier versions wrote and that nothing reads now
+
+# models.yml: agents use the `models` command. It stays while the published skills still name it, as they do
+# where the last `skills sync` failed or a fork is behind.
+{{ $dispatch := joinPath .chezmoi.destDir ".agents/skills/epic-orchestration/references/dispatch.md" -}}
+{{ if not (and (stat $dispatch) (contains "models.yml" (include $dispatch))) }}models.yml{{ end }}
