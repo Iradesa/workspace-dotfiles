@@ -14,7 +14,7 @@ codex        gpt-6.3-astra  medium  $1.20      yes
 antigravity  gemini-4-neon  medium  $3.58      unknown
 ```
 
-An entry is one effort of one model. They come cheapest first, so take the first one whose `REACHABLE` is not `no`. `models list --help` explains the levels, the columns and the exit statuses.
+An entry is one effort of one model, and every entry is trusted with the work. They are sorted by cost, which is not a ranking: what the user asked for comes first, then each provider's weekly usage, then cost, as the `epic-orchestration` skill's dispatch reference sets out. `models list --help` explains the levels, the columns and the exit statuses.
 
 - **`--apart-from` leaves out a maker's models,** so that a review goes to another maker than the one whose model did the work. It leaves out every model of that maker, whichever provider serves it. When nothing is left, the command exits 3 and says so. It never widens the question by itself.
 - **There is no list to fall back on.** When Xolotl or the key can't be read, the command says why and exits 1.

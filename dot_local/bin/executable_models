@@ -33,7 +33,9 @@ example:
 
 LIST_HELP = f"""\
 {LEVELS}
-Models are listed cheapest first. Take the first one whose REACHABLE is not `no`:
+Every model listed is trusted with the work. They are sorted by cost, which is one
+thing to choose by, beside what the user asked for and each provider's weekly usage
+(`session-quota`). REACHABLE says whether a model can be used now:
   yes      Xolotl has an account that can serve it now
   no       no account can, for example at a usage limit, until the time shown if it is known
   unknown  Xolotl does not route the model, so it cannot tell
