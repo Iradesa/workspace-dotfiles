@@ -36,8 +36,8 @@ exit status:
   3  no model can be used: none is trusted with this, or none can be reached now
 
 examples:
-  xolotl-models list execute normal
-  xolotl-models list review high --apart-from claude/claude-opus-5-6
+  models list execute normal
+  models list review high --apart-from claude/claude-opus-5-6
 """
 
 FIELDS = ("provider", "name", "effort", "maker", "cost_per_task", "reachable", "reachable_at", "note")
@@ -148,13 +148,13 @@ def main():
         return sub
 
     parser = argparse.ArgumentParser(
-        prog="xolotl-models", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog=f"{LEVELS}\nStart with `xolotl-models types`, then `xolotl-models list <type> <level>`.",
+        prog="models", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=f"{LEVELS}\nStart with `models types`, then `models list <type> <level>`.",
     )
     commands = parser.add_subparsers(required=True, metavar="<command>")
     command("types", show_types, "list the types of work that models are trusted with")
     models = command("list", show_models, "list the models trusted with a type of work at a level", epilog=LIST_HELP)
-    models.add_argument("type", help="a type of work, as `xolotl-models types` lists them")
+    models.add_argument("type", help="a type of work, as `models types` lists them")
     models.add_argument("level", choices=("low", "normal", "high"), help="how demanding the work is")
     models.add_argument(
         "--apart-from", metavar="<maker>",
@@ -165,7 +165,7 @@ def main():
     try:
         return options.run(options)
     except LookupFailed as error:
-        print(f"xolotl-models: {error}", file=sys.stderr)
+        print(f"models: {error}", file=sys.stderr)
         return error.status
 
 

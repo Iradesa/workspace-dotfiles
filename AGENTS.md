@@ -8,7 +8,7 @@ The AWS CLI is configured for Cloudflare R2, one profile per bucket, with keys r
 
 Declare workspace tools in `.chezmoidata/tools.yml`. See [Tool manifest](docs/tools.md) for the schema and how to add a tool or installer.
 
-The approved agent model catalog lives in `models.yml`. See [Model catalog](docs/models.md) for how to fetch current Artificial Analysis numbers and recompute `pareto` when updating models.
+`models` asks Xolotl which models are trusted with a type of work at a level, which is how agents choose the model for a dispatch. See `docs/models.md`.
 
 Deck, the Discord conversation CLI, is configured from `.chezmoidata/deck.yml`. See `docs/deck.md`.
 
@@ -21,8 +21,6 @@ The `kynes` CLI gets its service and the SSH certificate it signs requests with 
 Postplan reads its API key from `~/.postplan/credentials.json`. On every apply, `run_after_postplan-credentials.sh` reads that key from OpenBao at `kv/workspace/postplan`, field `api_key`, and writes the file. See `docs/postplan.md`.
 
 `ledger` records the resources a thread or task acquires and how to clean them up, in Skate databases; the boat wrapper records sandboxes itself. See `docs/ledger.md`.
-
-`xolotl-models` asks Xolotl which models are trusted with a type of work at a level, which is how agents choose the model for a dispatch. See `docs/xolotl-models.md`.
 
 `repo-registry` maps canonical Git repositories to their owning workspace, T3 environment, and T3 project in the shared NATS JetStream KV bucket `repo-registry`. See `docs/repo-registry.md`.
 

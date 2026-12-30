@@ -1,4 +1,4 @@
-"""Run xolotl-models against a local server that answers as Xolotl's /models does."""
+"""Run models against a local server that answers as Xolotl's /models does."""
 
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
@@ -12,7 +12,7 @@ import unittest
 from urllib.parse import parse_qs, urlsplit
 
 REPO = Path(__file__).resolve().parents[1]
-SCRIPT = REPO / "dot_local/bin/executable_xolotl-models"
+SCRIPT = REPO / "dot_local/bin/executable_models"
 KEY = "test-client-key"
 
 
@@ -23,9 +23,9 @@ def entry(provider, name, **more):
     }
 
 
-class XolotlModelsTests(unittest.TestCase):
+class ModelsTests(unittest.TestCase):
     def setUp(self):
-        temporary = tempfile.TemporaryDirectory(prefix="xolotl-models-test-")
+        temporary = tempfile.TemporaryDirectory(prefix="models-test-")
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.requests = requests = []
