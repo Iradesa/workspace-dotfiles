@@ -29,8 +29,9 @@ ADDRESS = "https://broam.example.com"
 CLI = """
 const fs = require("node:fs"), crypto = require("node:crypto");
 const [command, ...given] = process.argv.slice(2);
-if (given.some((one) => one.startsWith("--key-file=?="))) {
-  console.error(process.env.REFUSAL ?? '\u2717 Unknown provider instance "?" for --key-file. Installed: claudeAgent, work. Nothing was changed.');
+const counted = ["claudeAgent", "work"], unknown = given.map((one) => one.match(/^--key-file=([^=]+)=/)?.[1]).find((name) => name && !counted.includes(name));
+if (unknown) {
+  console.error(process.env.REFUSAL ?? `\u2717 Unknown provider instance "${unknown}" for --key-file. Installed: ${counted.join(", ")}. Nothing was changed.`);
   process.exit(2);
 }
 const keys = given.filter((one) => one.startsWith("--key-file=")).map((one) => one.split("="));
@@ -390,6 +391,17 @@ class SetupTests(Installed):
         self.assertEqual([call["command"] for call in self.made()], ["setup", "remove"])
         self.assertIsNone(self.tools())
         self.assertTrue(script.settled())
+
+    def test_an_address_that_comes_back_while_broam_is_taken_out_is_joined_by_the_same_process(self):
+        self.install()
+        self.apply()
+        self.settings.rename(f"{self.settings}.away")
+        self.during(f"mv '{self.settings}.away' '{self.settings}'")
+        self.apply()
+        self.assertEqual([call["command"] for call in self.made()], ["setup", "remove", "setup"])
+        self.assertTrue(script.settled())
+        self.assertTrue(script.leaving_command().exists())
+        self.assertIsNotNone(self.tools())
 
     def test_takes_broam_out_after_a_rebuild_without_the_package(self):
         self.install()

@@ -131,8 +131,9 @@ def agents(address):
     `setup` refuses a key for any other, and joins none then. It names those it counts when it refuses one, and has changed
     nothing by then. https://github.com/wyrd-company/broam/issues/118 would do without the question.
     """
-    answer = broam_setup(address, "--key-file=?=/dev/null", capture_output=True, text=True).stderr
-    counted = re.search(r'Unknown provider instance "\?" for --key-file\. Installed: (.+)\. Nothing was changed\.', answer)
+    nobody = os.urandom(8).hex()
+    answer = broam_setup(address, f"--key-file={nobody}=/dev/null", capture_output=True, text=True).stderr
+    counted = re.search(rf'Unknown provider instance "{nobody}" for --key-file\. Installed: (.+)\. Nothing was changed\.', answer)
     if not counted:
         raise ValueError(answer.strip())
     return counted[1].split(", ")
@@ -158,7 +159,8 @@ def attempt(log):
         if not confirmed(lambda tools: not hook_of(tools)):
             return False
         (state_folder() / "joined.json").unlink(missing_ok=True)
-        shutil.rmtree(leaving_command().parent)
+        if not MACHINE_SETTINGS.exists():  # still, or joining again needs it
+            shutil.rmtree(leaving_command().parent)
         return True
     want = wanted()
     if want:
