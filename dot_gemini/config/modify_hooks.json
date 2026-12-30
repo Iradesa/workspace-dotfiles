@@ -1,13 +1,58 @@
 {{- /* chezmoi:modify-template */ -}}
-{{- /* Own only the "wyrd" hook group: the git-operator SessionStart hook. Keep every other group. */ -}}
+{{- /*
+  Own only two hook groups and keep every other one:
+  "wyrd": the git-operator SessionStart hook.
+  "broam-hook": Broam's hook, where workspace-ansible installed it (docs/broam.md). The entries are those that
+  `broam-hook setup` writes, so it leaves them alone. A group that a person changed or wrote is theirs, and one that they
+  switched off stays off.
+*/ -}}
 {{- $want := dict "enabled" true "SessionStart" (list (dict "type" "command" "command" (printf "%s/.local/bin/agy-git-operator-hook" .chezmoi.homeDir) "timeout" 10)) -}}
 {{- $config := dict -}}
 {{- if trim .chezmoi.stdin -}}
 {{-   $config = fromJson .chezmoi.stdin -}}
 {{- end -}}
+{{- $changed := false -}}
 {{- $current := dig "wyrd" "\x00unset" $config -}}
 {{- if ne (toJson $current) (toJson $want) -}}
 {{-   $config = setValueAtPath "wyrd" $want $config -}}
+{{-   $changed = true -}}
+{{- end -}}
+
+{{- $broam := dict -}}
+{{- $source := "/usr/local/share/broam-hook/current/dist/hook.mjs" -}}
+{{- if and (stat "/etc/broam/hook.yml") (stat $source) -}}
+{{-   $hook := printf "/usr/local/lib/broam/broam-hook-%s.mjs" (include $source | sha256sum | trunc 16) -}}
+{{-   if stat $hook -}}
+{{-     $broam = dict "enabled" true
+          "PreInvocation" (list (dict "type" "command" "command" (printf "node %s begin antigravity" $hook) "timeout" 10))
+          "PostInvocation" (list (dict "type" "command" "command" (printf "node %s end antigravity" $hook) "timeout" 10)) -}}
+{{-   end -}}
+{{- end -}}
+{{- $there := get $config "broam-hook" | default dict -}}
+{{- $isOurs := kindIs "map" $there -}}
+{{- if $isOurs -}}
+{{-   range $key, $value := $there -}}
+{{-     if ne $key "enabled" -}}
+{{-       $moment := get (dict "PreInvocation" "begin" "PostInvocation" "end") $key | default "none" -}}
+{{-       $entry := printf `^\[\{"command":"node /usr/local/lib/broam/broam-hook-[0-9a-f]{16}\.mjs %s antigravity","timeout":10,"type":"command"\}\]$` $moment -}}
+{{-       if not (regexMatch $entry (toJson $value)) -}}
+{{-         $isOurs = false -}}
+{{-       end -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
+{{- if and $isOurs $broam (eq (toJson (get $there "enabled")) "false") -}}
+{{-   $_ := set $broam "enabled" false -}}
+{{- end -}}
+{{- if and $isOurs (ne (toJson $there) (toJson $broam)) -}}
+{{-   if $broam -}}
+{{-     $_ := set $config "broam-hook" $broam -}}
+{{-   else -}}
+{{-     $_ := unset $config "broam-hook" -}}
+{{-   end -}}
+{{-   $changed = true -}}
+{{- end -}}
+{{- if $changed -}}
 {{    toPrettyJson $config }}
 {{- else -}}
 {{    .chezmoi.stdin }}

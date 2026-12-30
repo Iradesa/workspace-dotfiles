@@ -18,6 +18,8 @@ vault-keyring is the workspace's keyring: `gh` and other programs keep their log
 
 The `kynes` CLI gets its service and the SSH certificate it signs requests with from `.chezmoidata/kynes.yml`, once the installed version accepts them. See `docs/kynes.md`.
 
+In a workspace that has Broam's address, the dotfiles add Broam's hook to Antigravity and join the workspace to Broam with the package that workspace-ansible installs. See `docs/broam.md`.
+
 Postplan reads its API key from `~/.postplan/credentials.json`. On every apply, `run_after_postplan-credentials.sh` reads that key from OpenBao at `kv/workspace/postplan`, field `api_key`, and writes the file. See `docs/postplan.md`.
 
 `ledger` records the resources a thread or task acquires and how to clean them up, in Skate databases; the boat wrapper records sandboxes itself. See `docs/ledger.md`.

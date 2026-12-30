@@ -9,9 +9,10 @@ The [Antigravity CLI](https://antigravity.google/product/cli) (`agy`) is install
 | `~/.gemini/AGENTS.md` | Core instructions, with the `gh` identity of `harnesses.antigravity` in the GitHub App map (`docs/vault.md`). `agy` sets `ANTIGRAVITY_AGENT=1`, which the `gh` shim reads. |
 | `~/.gemini/config/mcp_config.json` | The mnemonic MCP server (from the Wyrd marketplace checkout) and Xolotl's MCP gateway via the loopback Caddy proxy (`http://127.0.0.1:18317/mcp`, authenticated per request by `caddy-header-auth` running `/usr/local/bin/xolotl-mcp-headers`). |
 | `~/.gemini/config/hooks.json` | A `SessionStart` hook, `~/.local/bin/agy-git-operator-hook`: it wraps the git-operator script, whose plain text Antigravity needs as `{"injectSteps": [{"userMessage": ...}]}`. |
+| `~/.gemini/config/hooks.json`, group `broam-hook` | Broam's hook before and after each turn, in a workspace that has Broam's address. See [Broam](broam.md). |
 | `~/.gemini/config/skills` | A link to the published skills at `~/.agents/skills`. |
 
-`mcp_config.json` and `hooks.json` are modify templates, like `~/.claude.json`: chezmoi sets only its own `mnemonic` and `xolotl` servers and `wyrd` hook group and keeps everything else, such as servers added with `agy mcp add`.
+`mcp_config.json` and `hooks.json` are modify templates, like `~/.claude.json`: chezmoi sets only its own `mnemonic` and `xolotl` servers and its `wyrd` and `broam-hook` hook groups and keeps everything else, such as servers added with `agy mcp add`.
 
 The sign-in, `settings.json` and conversations are the client's own and chezmoi does not touch them.
 
