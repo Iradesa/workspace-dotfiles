@@ -1,5 +1,5 @@
 <core-instructions>
-- When using subagents do not default to your own model. Try to match the model's capability to the work being delegated: `models list <type> <level>` lists the models trusted with it (`models --help`). Choose among them by what the user asked for, then by each provider's usage (`session-quota`), then by cost.
+- When using subagents do not default to your own model. Use the model the user asked for. When they named none, match the model's capability to the work being delegated: `models list <type> <level>` lists the models trusted with it (`models --help`). Choose among those by each provider's usage (`session-quota`), then by cost.
 
 ## Always Be Learning (ABL)
 
