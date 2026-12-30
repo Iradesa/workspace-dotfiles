@@ -1,24 +1,22 @@
 #!/bin/bash
-# Writes ~/.config/kynes/client.yml, once the installed kynes accepts it. See docs/kynes.md.
+# Sets the service and the SSH identity in ~/.config/kynes/client.yml, once the installed kynes accepts them. Other
+# settings there, such as pinned-keys, stay. See docs/kynes.md.
 # A kynes older than 0.3.0 refuses a client.yml that holds ssh-identity, so even `kynes verify` fails. chezmoi writes its
 # files before run_onchange_after_brew-minimum-versions.sh upgrades kynes, so this is a script that runs after that one
 # (by name), not a file.
 set -euo pipefail
 command -v kynes >/dev/null || exit 0
 
-new=$(mktemp -d)
-trap 'rm -rf "$new"' EXIT
-mkdir "$new/kynes"
-cat >"$new/kynes/client.yml" <<'YAML'
-# Managed by chezmoi (workspace-dotfiles, run_after_kynes-client.sh.tmpl). See docs/kynes.md.
-service-url: {{ .kynes.service_url | quote }}
-ssh-identity: {{ .kynes.ssh_identity | quote }}
-YAML
+config=$HOME/.config/kynes/client.yml
+new=$(mktemp)
+trap 'rm -f "$new"' EXIT
+if [ -s "$config" ]; then cat "$config"; else echo '{}'; fi |
+  url={{ .kynes.service_url | shellQuote }} identity={{ .kynes.ssh_identity | shellQuote }} \
+    yq '.service-url = strenv(url) | .ssh-identity = strenv(identity) | . style=""' >"$new"
 
-if ! XDG_CONFIG_HOME=$new kynes config validate --mode client >/dev/null; then
+if ! kynes config validate --mode client --config "$new" >/dev/null; then
   echo "kynes: $(kynes --version) does not accept the client configuration, so it was not written. See docs/kynes.md." >&2
   exit 1
 fi
-mkdir -p "$HOME/.config/kynes"
-cmp -s "$new/kynes/client.yml" "$HOME/.config/kynes/client.yml" ||
-  install -m 644 "$new/kynes/client.yml" "$HOME/.config/kynes/client.yml"
+mkdir -p "$(dirname "$config")"
+cmp -s "$new" "$config" || install -m 644 "$new" "$config"
