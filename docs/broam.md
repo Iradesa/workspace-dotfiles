@@ -14,7 +14,7 @@ The dotfiles act only on what workspace-ansible installed: the package in `/usr/
 
 It joins again when the address or the version of the hook changes, and after a rebuild, which keeps no token. That is safe: it stays the same workspace, with its budgets. Each time leaves an older `Broam` session in `t3 auth session list`, which ends by itself. While the workspace has an address and the package cannot be fetched, everything stays as it was.
 
-**Leaving.** Before an apply writes anything of Broam, `run_before_keep-broam-command.sh` copies the package's command to `~/.t3/userdata/broam-hook/cli.mjs`, beside the T3 Code settings that `setup` changes. That folder outlives a rebuild. When the address is gone and the copy is there, `run_after_setup-broam.py` runs its `remove` command, tries again until T3 Code's settings no longer name the hook, and deletes the copy. So leaving needs no download, and it happens only where the dotfiles did the joining.
+**Leaving.** Before an apply writes anything of Broam, `run_before_keep-broam-command.sh` copies the package's command to `~/.t3/userdata/broam-hook/cli.mjs`, beside the T3 Code settings that `setup` changes. That folder outlives a rebuild. When the address is gone and the copy is there, `run_after_setup-broam.py` runs its `remove` command, tries again until T3 Code's settings no longer name the hook, and deletes the copy. So leaving needs no download, and it happens only where the dotfiles did the joining. Without the copy, for example because the folder cannot be written, the dotfiles install no hook and do not join.
 
 ## The key
 

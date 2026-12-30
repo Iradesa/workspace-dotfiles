@@ -122,14 +122,23 @@ class AntigravityGroupTests(Installed):
         hook = self.install("two")
         self.assertEqual(json.loads(self.render(json.dumps(before)))["broam-hook"], {**self.group(hook), "enabled": False})
 
+    def install(self, content="hook"):
+        hook = super().install(content)
+        self.keep()
+        return hook
+
     def joined_before(self):
         command = self.home / ".t3/userdata/broam-hook/cli.mjs"
-        command.parent.mkdir(parents=True)
+        command.parent.mkdir(parents=True, exist_ok=True)
         command.touch()
+
+    def test_no_group_without_the_command_that_takes_it_out(self):
+        self.install()
+        shutil.rmtree(self.home / ".t3")
+        self.assertEqual(list(json.loads(self.render(""))), ["wyrd"])
 
     def test_a_first_apply_that_stops_after_the_group_can_still_be_taken_back(self):
         self.install()
-        self.keep()
         first = self.render("")
         self.assertIn("broam-hook", json.loads(first))
         for folder in ("usr", "etc"):
@@ -289,6 +298,13 @@ class SetupTests(Installed):
         self.assertEqual(len(self.made()), 1)
         self.assertEqual(file("later").readlink(), shared)
 
+    def test_does_not_join_without_the_command_that_takes_broam_out(self):
+        self.install()
+        with patch.object(self, "keep"), patch.object(script.time, "sleep", side_effect=InterruptedError), self.assertRaises(InterruptedError):
+            self.apply()
+        self.assertEqual(self.made(), [])
+        self.assertIn("is missing", (script.state_folder() / "broam.log").read_text())
+
     def test_tries_until_broam_answers_and_stops_when_the_address_goes(self):
         self.install()
         fails = Path(f"{self.calls}.fails")
@@ -306,6 +322,7 @@ class SetupTests(Installed):
 
     def test_an_apply_does_not_wait_and_a_second_one_starts_no_other(self):
         self.install()
+        self.keep()
         fails = Path(f"{self.calls}.fails")
         fails.touch()
         with contextlib.redirect_stdout(io.StringIO()):

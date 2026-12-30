@@ -5,7 +5,7 @@
   "broam-hook": Broam's hook, where workspace-ansible installed it (docs/broam.md). The entries are those that
   `broam-hook setup` writes, so it leaves them alone. A group that a person changed or wrote is theirs, and one that they
   switched off stays off. A workspace without Broam's address that never had it may have the same entries from a `setup` that
-  somebody ran by hand. They go only where run_after_setup-broam.py left its own command to take Broam out. While there is an
+  somebody ran by hand. Broam's entries come and go only where run_before_keep-broam-command.sh kept the command that takes Broam out. While there is an
   address and no hook, because the package could not be fetched, one that is switched off stays, so that it is still off
   when the hook is back.
 */ -}}
@@ -23,7 +23,8 @@
 
 {{- $broam := dict -}}
 {{- $source := "/usr/local/share/broam-hook/current/dist/hook.mjs" -}}
-{{- if and (stat "/etc/broam/hook.yml") (stat $source) -}}
+{{- $wayOut := stat (joinPath .chezmoi.homeDir ".t3/userdata/broam-hook/cli.mjs") -}}
+{{- if and $wayOut (stat "/etc/broam/hook.yml") (stat $source) -}}
 {{-   $hook := printf "/usr/local/lib/broam/broam-hook-%s.mjs" (include $source | sha256sum | trunc 16) -}}
 {{-   if stat $hook -}}
 {{-     $broam = dict "enabled" true
@@ -51,7 +52,7 @@
 {{- end -}}
 {{- if and $isOurs (not $broam) -}}
 {{-   $switchedOff := eq (toJson (get $there "enabled")) "false" -}}
-{{-   if or (not (stat (joinPath .chezmoi.homeDir ".t3/userdata/broam-hook/cli.mjs"))) (and $switchedOff (stat "/etc/broam/hook.yml")) -}}
+{{-   if or (not $wayOut) (and $switchedOff (stat "/etc/broam/hook.yml")) -}}
 {{-     $isOurs = false -}}
 {{-   end -}}
 {{- end -}}

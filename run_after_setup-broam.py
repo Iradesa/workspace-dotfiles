@@ -162,6 +162,8 @@ def attempt(log):
         return True
     want = wanted()
     if want:
+        if not leaving_command().exists():
+            raise ValueError(f"{leaving_command()} is missing, and without it Broam could not be taken out again. Apply the dotfiles again.")
         setup(want["address"], log)
         # An entry of somebody else is theirs, and `setup` leaves it alone.
         if not confirmed(lambda tools: tools and hook_of(tools) in (None, f"broam-hook-{want['hook'][:16]}.mjs")):
