@@ -1,0 +1,6 @@
+# The Kynes service the `kynes` CLI uses, and the SSH identity it signs its requests with
+# (run_after_kynes-client.sh.tmpl, docs/kynes.md). Nothing here is secret.
+kynes:
+  service_url: https://kynes.internal
+  # The certificate in the Wyrwood SSH agent whose comment is kynes-client. It names the workspace.
+  ssh_identity: cert:comment:kynes-client

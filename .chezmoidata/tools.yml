@@ -113,6 +113,7 @@ tools:
     install:
       brew:
         formula: wyrd-company/tools/kynes
+        minimum_version: 0.3.0
 
   - name: lefthook
     description: Git hooks manager
