@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Look up the models our owners trust with a kind of work, from Xolotl."""
+
+import argparse
+import datetime
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+LEVELS = """\
+levels:
+  low     execute: mechanical and fully specified. review: a missed mistake is cheap.
+  normal  the usual, and what to use when nothing says otherwise.
+  high    execute: needs judgment, or reaches across a system. review: a missed mistake is expensive.
+  A task's `complexity` is the level for execute, and its `risk` the level for review.
+"""
+
+LIST_HELP = f"""\
+{LEVELS}
+Models are listed cheapest first. Take the first one whose REACHABLE is not `no`:
+  yes      Xolotl has an account that can serve it now
+  no       no account can, for example at a usage limit, until the time shown if it is known
+  unknown  Xolotl does not route the model, so it cannot tell
+EFFORT `-` means the model has none to set.
+
+exit status:
+  0  at least one model is listed that is not known to be unreachable
+  1  the lookup failed
+  2  wrong arguments, or an unknown work type or maker
+  3  no model can be used: none is trusted with this, or none can be reached now
+
+examples:
+  xolotl-models list execute normal
+  xolotl-models list review high --apart-from claude/claude-opus-5-6
+"""
+
+FIELDS = ("provider", "name", "effort", "maker", "cost_per_task", "reachable", "reachable_at", "note")
+
+
+class LookupFailed(Exception):
+    def __init__(self, message, status=1):
+        super().__init__(message)
+        self.status = status
+
+
+def xolotl_url():
+    config = Path(os.environ.get("WYRD_WORKSPACE_CONFIG", "/etc/workspace/config.yml"))
+    try:
+        found = re.search(r"""^xolotl_url:\s*["']?([^\s"'#]+)""", config.read_text(), re.MULTILINE)
+    except OSError as error:
+        raise LookupFailed(f"cannot read the workspace's configuration: {error}") from error
+    if not found:
+        raise LookupFailed(f"{config} sets no xolotl_url, so this workspace has no Xolotl to ask")
+    return found[1].rstrip("/")
+
+
+def client_key():
+    # workspace-ansible installs this helper, which reads the workspace's own key from OpenBao
+    try:
+        result = subprocess.run(["xolotl-api-key"], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise LookupFailed(f"cannot read this workspace's Xolotl key: {error}") from error
+    if result.returncode or not result.stdout.strip():
+        raise LookupFailed(f"cannot read this workspace's Xolotl key: xolotl-api-key: {result.stderr.strip()}")
+    return result.stdout.strip()
+
+
+def ask(**question):
+    url = f"{xolotl_url()}/models"
+    if question:
+        url += "?" + urllib.parse.urlencode(question)
+    request = urllib.request.Request(url, headers={"Authorization": f"Bearer {client_key()}"})
+    try:
+        with urllib.request.urlopen(request, timeout=20) as answer:
+            return json.load(answer)
+    except urllib.error.HTTPError as error:
+        try:
+            reason = json.load(error)["error"]["message"]
+        except (ValueError, KeyError, TypeError):
+            reason = error.reason
+        raise LookupFailed(f"Xolotl answered {error.code}: {reason}", 2 if error.code == 400 else 1) from error
+    except (OSError, ValueError) as error:
+        raise LookupFailed(f"no answer from {url}: {error}") from error
+
+
+def reachable(entry):
+    if entry["reachable"] is None:
+        return "unknown"
+    if entry["reachable"]:
+        return "yes"
+    if entry["reachable_at"] is None:
+        return "no"
+    until = datetime.datetime.fromtimestamp(entry["reachable_at"], datetime.timezone.utc)
+    return f"no, until {until:%Y-%m-%d %H:%M} UTC"
+
+
+def table(entries):
+    rows = [("PROVIDER", "MODEL", "EFFORT", "COST/TASK", "REACHABLE", "NOTE")]
+    for entry in entries:
+        cost = entry["cost_per_task"]
+        rows.append((
+            entry["provider"], entry["name"], entry["effort"] or "-", "-" if cost is None else f"${cost:.2f}",
+            reachable(entry), " ".join((entry["note"] or "").split()),
+        ))
+    widths = [max(map(len, column)) for column in zip(*rows)]
+    return "\n".join("  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip() for row in rows)
+
+
+def show_types(options):
+    types = ask()["work_types"]
+    print(json.dumps(types, indent=2) if options.json else "\n".join(entry["id"] for entry in types))
+    return 0
+
+
+def show_models(options):
+    question = {"work": options.type, "level": options.level}
+    if options.apart_from:
+        question["apart_from"] = options.apart_from
+    answer = ask(**question)
+    entries = [{field: entry[field] for field in FIELDS} for entry in answer["models"]]
+    if options.json:
+        print(json.dumps(entries, indent=2))
+    elif entries:
+        print(table(entries))
+        source = answer["sources"]["artificial_analysis"]
+        if source:
+            print(f"Cost per task: {source['name']}, {source['url']}", file=sys.stderr)
+    if any(entry["reachable"] is not False for entry in entries):
+        return 0
+    problem = "none of these can be reached now" if entries else "no model is trusted with this"
+    hint = f" apart from {options.apart_from}; run it again without --apart-from" if options.apart_from else ""
+    raise LookupFailed(f"{options.type} at {options.level}: {problem}{hint}", 3)
+
+
+def main():
+    def command(name, run, text, **more):
+        sub = commands.add_parser(
+            name, help=text, description=text, formatter_class=argparse.RawDescriptionHelpFormatter, **more,
+        )
+        sub.add_argument("--json", action="store_true", help="print JSON")
+        sub.set_defaults(run=run)
+        return sub
+
+    parser = argparse.ArgumentParser(
+        prog="xolotl-models", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=f"{LEVELS}\nStart with `xolotl-models types`, then `xolotl-models list <type> <level>`.",
+    )
+    commands = parser.add_subparsers(required=True, metavar="<command>")
+    command("types", show_types, "list the types of work that models are trusted with")
+    models = command("list", show_models, "list the models trusted with a type of work at a level", epilog=LIST_HELP)
+    models.add_argument("type", help="a type of work, as `xolotl-models types` lists them")
+    models.add_argument("level", choices=("low", "normal", "high"), help="how demanding the work is")
+    models.add_argument(
+        "--apart-from", metavar="<maker>",
+        help="leave out one maker's models: <provider>/<model> for the maker of that model, "
+             "claude, codex or grok for the maker behind that subscription, or a maker such as google",
+    )
+    options = parser.parse_args()
+    try:
+        return options.run(options)
+    except LookupFailed as error:
+        print(f"xolotl-models: {error}", file=sys.stderr)
+        return error.status
+
+
+if __name__ == "__main__":
+    sys.exit(main())

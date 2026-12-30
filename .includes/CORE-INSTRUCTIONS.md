@@ -1,5 +1,5 @@
 <core-instructions>
-- When using subagents do not default to your own model. Try to match the model's capability to the work being delegated.
+- When using subagents do not default to your own model. Try to match the model's capability to the work being delegated: `xolotl-models list <type> <level>` lists the models trusted with it, cheapest first (`xolotl-models --help`).
 
 ## Always Be Learning (ABL)
 

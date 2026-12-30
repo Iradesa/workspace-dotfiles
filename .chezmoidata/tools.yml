@@ -308,6 +308,11 @@ tools:
           REVYL_INSTALL_DIR: ~/.revyl/bin
           REVYL_NO_MODIFY_PATH: "1"
 
+  - name: xolotl-models
+    description: look up the models trusted with a type of work at a level, cheapest first, from Xolotl
+    files:
+      - .local/bin/xolotl-models
+
   - name: windows-run
     description: runs one command on a new Windows Server machine and deletes the machine
     files:
