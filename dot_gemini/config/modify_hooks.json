@@ -4,7 +4,10 @@
   "wyrd": the git-operator SessionStart hook.
   "broam-hook": Broam's hook, where workspace-ansible installed it (docs/broam.md). The entries are those that
   `broam-hook setup` writes, so it leaves them alone. A group that a person changed or wrote is theirs, and one that they
-  switched off stays off.
+  switched off stays off. A workspace without Broam's address that never had it may have the same entries from a `setup` that
+  somebody ran by hand. They go only where run_after_setup-broam.py left its own command to take Broam out. While there is an
+  address and no hook, because the package could not be fetched, one that is switched off stays, so that it is still off
+  when the hook is back.
 */ -}}
 {{- $want := dict "enabled" true "SessionStart" (list (dict "type" "command" "command" (printf "%s/.local/bin/agy-git-operator-hook" .chezmoi.homeDir) "timeout" 10)) -}}
 {{- $config := dict -}}
@@ -43,6 +46,12 @@
 {{- end -}}
 {{- if and $isOurs $broam (eq (toJson (get $there "enabled")) "false") -}}
 {{-   $_ := set $broam "enabled" false -}}
+{{- end -}}
+{{- if and $isOurs (not $broam) -}}
+{{-   $switchedOff := eq (toJson (get $there "enabled")) "false" -}}
+{{-   if or (not (stat (joinPath .chezmoi.homeDir ".t3/userdata/broam-hook/cli.mjs"))) (and $switchedOff (stat "/etc/broam/hook.yml")) -}}
+{{-     $isOurs = false -}}
+{{-   end -}}
 {{- end -}}
 {{- if and $isOurs (ne (toJson $there) (toJson $broam)) -}}
 {{-   if $broam -}}
