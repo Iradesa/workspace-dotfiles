@@ -31,13 +31,15 @@
           "PostInvocation" (list (dict "type" "command" "command" (printf "node %s end antigravity" $hook) "timeout" 10)) -}}
 {{-   end -}}
 {{- end -}}
+{{- /* `setup` runs a copy in the user's folder instead when the group is switched off. A rebuild deletes that copy. */ -}}
+{{- $own := joinPath .chezmoi.homeDir ".local/share/broam" | regexQuoteMeta -}}
 {{- $there := get $config "broam-hook" | default dict -}}
 {{- $isOurs := kindIs "map" $there -}}
 {{- if $isOurs -}}
 {{-   range $key, $value := $there -}}
 {{-     if ne $key "enabled" -}}
 {{-       $moment := get (dict "PreInvocation" "begin" "PostInvocation" "end") $key | default "none" -}}
-{{-       $entry := printf `^\[\{"command":"node /usr/local/lib/broam/broam-hook-[0-9a-f]{16}\.mjs %s antigravity","timeout":10,"type":"command"\}\]$` $moment -}}
+{{-       $entry := printf `^\[\{"command":"([^ "]*/)?node (/usr/local/lib/broam|%s)/broam-hook-[0-9a-f]{16}\.mjs %s antigravity","timeout":10,"type":"command"\}\]$` $own $moment -}}
 {{-       if not (regexMatch $entry (toJson $value)) -}}
 {{-         $isOurs = false -}}
 {{-       end -}}

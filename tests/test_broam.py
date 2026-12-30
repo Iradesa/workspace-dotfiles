@@ -75,7 +75,7 @@ class Installed(unittest.TestCase):
 class AntigravityGroupTests(Installed):
     def render(self, text):
         template = self.root / "template"
-        source = TEMPLATE.read_text().replace(".chezmoi.homeDir \".t3/", f'"{self.home}" ".t3/')
+        source = TEMPLATE.read_text().replace("joinPath .chezmoi.homeDir", f'joinPath "{self.home}"')
         for path in ("/usr/local/", "/etc/broam/"):
             self.assertIn(path, source)
             source = source.replace(path, f"{self.root}{path}")
@@ -132,9 +132,19 @@ class AntigravityGroupTests(Installed):
         self.settings.unlink()
         self.assertEqual(list(json.loads(self.render(json.dumps(off)))), ["wyrd"])
 
+    def test_points_a_group_that_setup_moved_to_its_own_copy_back_to_the_machines_hook(self):
+        self.joined_before()
+        hook = self.install()
+        for enabled in (False, True):
+            moved = {**self.group(f"{self.home}/.local/share/broam/broam-hook-0123456789abcdef.mjs"), "enabled": enabled}
+            moved = json.loads(json.dumps(moved).replace("node ", "/opt/node/bin/node "))
+            with self.subTest(enabled=enabled):
+                self.assertEqual(json.loads(self.render(json.dumps({"broam-hook": moved})))["broam-hook"], {**self.group(hook), "enabled": enabled})
+
     def test_leaves_the_group_of_a_setup_by_hand_where_there_was_never_an_address(self):
-        by_hand = {"broam-hook": self.group("/usr/local/lib/broam/broam-hook-0123456789abcdef.mjs")}
-        self.assertEqual(json.loads(self.render(json.dumps(by_hand)))["broam-hook"], by_hand["broam-hook"])
+        for folder in ("/usr/local/lib/broam", f"{self.home}/.local/share/broam"):
+            by_hand = {"broam-hook": self.group(f"{folder}/broam-hook-0123456789abcdef.mjs")}
+            self.assertEqual(json.loads(self.render(json.dumps(by_hand)))["broam-hook"], by_hand["broam-hook"])
 
     def test_leaves_a_group_that_somebody_else_wrote(self):
         by_hand = {"enabled": True, "PreInvocation": [{"type": "command", "timeout": 10,
