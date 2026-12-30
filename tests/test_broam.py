@@ -11,8 +11,9 @@ import shutil
 import subprocess
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 
 REPO = Path(__file__).resolve().parents[1]
@@ -53,6 +54,11 @@ if (!fs.existsSync(process.env.CALLS + ".silent")) {
   fs.writeFileSync(file, JSON.stringify(settings));
 }
 """
+
+
+def no_waiting(sleep):
+    """Call this where the script waits. Not time.sleep itself, which subprocess also uses in some versions of Python."""
+    return patch.object(script, "time", SimpleNamespace(sleep=sleep))
 
 
 class Installed(unittest.TestCase):
@@ -267,7 +273,7 @@ class SetupTests(Installed):
     def test_says_why_when_broam_does_not_tell_which_agents_it_counts(self):
         self.install()
         with patch.dict(os.environ, {"REFUSAL": "https://broam.example.com does not answer. Nothing was changed."}), \
-                patch.object(script.time, "sleep", side_effect=InterruptedError), self.assertRaises(InterruptedError):
+                no_waiting(Mock(side_effect=InterruptedError)), self.assertRaises(InterruptedError):
             self.apply()
         self.assertEqual(self.made(), [])
         self.assertIn("does not answer", (script.state_folder() / "broam.log").read_text())
@@ -301,7 +307,7 @@ class SetupTests(Installed):
 
     def test_does_not_join_without_the_command_that_takes_broam_out(self):
         self.install()
-        with patch.object(self, "keep"), patch.object(script.time, "sleep", side_effect=InterruptedError), self.assertRaises(InterruptedError):
+        with patch.object(self, "keep"), no_waiting(Mock(side_effect=InterruptedError)), self.assertRaises(InterruptedError):
             self.apply()
         self.assertEqual(self.made(), [])
         self.assertIn("is missing", (script.state_folder() / "broam.log").read_text())
@@ -311,12 +317,12 @@ class SetupTests(Installed):
         fails = Path(f"{self.calls}.fails")
         fails.touch()
         tries = []
-        with patch.object(script.time, "sleep", lambda _: tries.append(1) or (len(tries) == 3 and fails.unlink())):
+        with no_waiting(lambda _: tries.append(1) or (len(tries) == 3 and fails.unlink())):
             self.apply()
         self.assertEqual(len(self.made()), 4)
         fails.touch()
         self.install("a later hook")
-        with patch.object(script.time, "sleep", lambda _: (self.settings.unlink(), fails.unlink())):
+        with no_waiting(lambda _: (self.settings.unlink(), fails.unlink())):
             self.apply()
         self.assertEqual([call["command"] for call in self.made()[4:]], ["setup", "remove"])
         self.assertTrue(script.settled())
@@ -342,7 +348,7 @@ class SetupTests(Installed):
         self.install()
         silent = Path(f"{self.calls}.silent")
         silent.touch()
-        with patch.object(script.time, "sleep", lambda _: None):
+        with no_waiting(lambda _: None):
             self.apply()
         self.assertEqual(len(self.made()), script.UNCONFIRMED_TRIES)  # and not for ever
         silent.unlink()
@@ -427,7 +433,7 @@ class SetupTests(Installed):
             waits.append(seconds)
             if len(self.made()) == 12:  # T3 Code takes changes again, after more tries than joining would get
                 silent.unlink(missing_ok=True)
-        with patch.object(script.time, "sleep", sleep):
+        with no_waiting(sleep):
             self.apply()
         self.assertGreater(len(self.made()), 12)
         self.assertIsNone(self.tools())
@@ -440,7 +446,7 @@ class SetupTests(Installed):
         Path(f"{self.calls}.silent").touch()
         settings = self.home / ".t3/userdata/settings.json"
         whole = settings.read_text()
-        with patch.object(script, "in_background", lambda work: None), patch.object(script.time, "sleep", lambda _: settings.write_text(whole[:-5])), \
+        with patch.object(script, "in_background", lambda work: None), no_waiting(lambda _: settings.write_text(whole[:-5])), \
                 contextlib.redirect_stdout(io.StringIO()):
             script.main()
         self.assertFalse(script.settled())
