@@ -8,7 +8,8 @@ set -euo pipefail
 command -v kynes >/dev/null || exit 0
 
 config=$HOME/.config/kynes/client.yml
-new=$(mktemp)
+mkdir -p "$(dirname "$config")"
+new=$(mktemp "$config.XXXXXXXX")  # beside the file it replaces, so that a write that fails leaves that one whole
 trap 'rm -f "$new"' EXIT
 if [ -s "$config" ]; then cat "$config"; else echo '{}'; fi |
   url={{ .kynes.service_url | shellQuote }} identity={{ .kynes.ssh_identity | shellQuote }} \
@@ -18,5 +19,5 @@ if ! kynes config validate --mode client --config "$new" >/dev/null; then
   echo "kynes: $(kynes --version) does not accept the client configuration, so it was not written. See docs/kynes.md." >&2
   exit 1
 fi
-mkdir -p "$(dirname "$config")"
-cmp -s "$new" "$config" || install -m 644 "$new" "$config"
+chmod 644 "$new"
+cmp -s "$new" "$config" || mv -f "$new" "$config"

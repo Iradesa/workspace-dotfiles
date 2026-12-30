@@ -113,6 +113,16 @@ class KynesTests(unittest.TestCase):
         self.assertEqual(self.apply().returncode, 0)
         self.assertEqual(self.config.read_text(), "# Bob's key\npinned-keys:\n  boblangley: abc123\n" + CONFIG)
 
+    def test_a_write_that_fails_leaves_the_config_whole(self):
+        self.install("0.3.0")
+        self.config.parent.mkdir(parents=True)
+        self.config.write_text("pinned-keys:\n  boblangley: abc123\n")
+        for tool in ("cp", "install", "mv"):  # each as on a full disk: whatever it writes to is left empty
+            self.write(tool, '#!/bin/bash\n[ "${0##*/}" = mv ] || : >"${@: -1}"\nexit 1\n')
+        self.assertNotEqual(self.apply().returncode, 0)
+        self.assertEqual(self.config.read_text(), "pinned-keys:\n  boblangley: abc123\n")
+        self.assertEqual(list(self.config.parent.iterdir()), [self.config])
+
     def test_leaves_a_current_config_alone(self):
         self.install("0.3.0")
         self.assertEqual(self.apply().returncode, 0)
