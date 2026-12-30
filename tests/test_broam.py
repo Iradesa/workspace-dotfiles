@@ -17,6 +17,7 @@ from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parents[1]
 TEMPLATE = REPO / "dot_gemini/config/modify_hooks.json"
+KEEP = REPO / "run_before_keep-broam-command.sh"
 SETTINGS_TEMPLATE = REPO / "dot_t3/private_userdata/modify_private_settings.json"
 SPEC = importlib.util.spec_from_file_location("setup_broam", REPO / "run_after_setup-broam.py")
 script = importlib.util.module_from_spec(SPEC)
@@ -28,6 +29,10 @@ ADDRESS = "https://broam.example.com"
 CLI = """
 const fs = require("node:fs"), crypto = require("node:crypto");
 const [command, ...given] = process.argv.slice(2);
+if (given.some((one) => one.startsWith("--key-file=?="))) {
+  console.error(process.env.REFUSAL ?? '\u2717 Unknown provider instance "?" for --key-file. Installed: claudeAgent, work. Nothing was changed.');
+  process.exit(2);
+}
 const keys = given.filter((one) => one.startsWith("--key-file=")).map((one) => one.split("="));
 fs.appendFileSync(process.env.CALLS, JSON.stringify({ command, given: given.filter((one) => !one.startsWith("--key-file=")),
   keys: Object.fromEntries(keys.map(([, name, file]) => [name, fs.readFileSync(file, "utf8")])),
@@ -69,6 +74,15 @@ class Installed(unittest.TestCase):
         hook = self.hooks / f"broam-hook-{hashlib.sha256(content.encode()).hexdigest()[:16]}.mjs"
         hook.write_text(content)
         return hook
+
+    def keep(self):
+        """What chezmoi runs before it writes any file."""
+        script = KEEP.read_text()
+        for path in ("/usr/local/", "/etc/broam/"):
+            self.assertIn(path, script)
+            script = script.replace(path, f"{self.root}{path}")
+        result = subprocess.run(["sh", "-c", script], env={**os.environ, "HOME": str(self.home)}, capture_output=True, text=True, check=True)
+        self.assertEqual(result.stdout + result.stderr, "")
 
 
 @unittest.skipUnless(shutil.which("chezmoi"), "chezmoi is not installed")
@@ -112,6 +126,15 @@ class AntigravityGroupTests(Installed):
         command = self.home / ".t3/userdata/broam-hook/cli.mjs"
         command.parent.mkdir(parents=True)
         command.touch()
+
+    def test_a_first_apply_that_stops_after_the_group_can_still_be_taken_back(self):
+        self.install()
+        self.keep()
+        first = self.render("")
+        self.assertIn("broam-hook", json.loads(first))
+        for folder in ("usr", "etc"):
+            shutil.rmtree(self.root / folder)
+        self.assertEqual(list(json.loads(self.render(first))), ["wyrd"])
 
     def test_takes_the_group_out_when_the_hook_is_gone(self):
         self.joined_before()
@@ -182,6 +205,7 @@ class SetupTests(Installed):
         return [json.loads(line) for line in self.calls.read_text().splitlines()] if self.calls.exists() else []
 
     def apply(self):
+        self.keep()
         with contextlib.redirect_stdout(io.StringIO()), patch.object(script, "in_background", lambda work: work()):
             script.main()
 
@@ -209,11 +233,10 @@ class SetupTests(Installed):
 
     def test_joins_once_with_a_key_that_only_exists_in_memory(self):
         self.install()
-        script.profile_of("antigravity").mkdir(parents=True)
         self.apply()
         self.apply()
         self.assertEqual(self.made(), [{"command": "setup", "given": [ADDRESS, "--no-color"], "private": True,
-                                        "keys": dict.fromkeys(("claudeAgent", "codex", "antigravity"), "dummy-key")}])
+                                        "keys": {"claudeAgent": "dummy-key", "work": "dummy-key"}}])
         for path in self.root.rglob("*"):
             if path.is_file() and path.parent.name != "bin" and path != self.calls:
                 self.assertNotIn(b"dummy-key", path.read_bytes(), path)
@@ -231,23 +254,13 @@ class SetupTests(Installed):
         self.apply()
         self.assertEqual(len(self.made()), 4)
 
-    def test_names_the_agents_that_broam_counts_in_t3_code(self):
+    def test_says_why_when_broam_does_not_tell_which_agents_it_counts(self):
         self.install()
-        everything = {"claudeAgent", "codex"}
-        for settings, expected in (
-            ({}, everything),
-            ({"providerInstances": {"codex": {"driver": "codex", "enabled": False}, "work": {"driver": "codex"},
-                                    "cursor": {"driver": "cursor", "enabled": True}}}, {"claudeAgent", "work"}),
-            ({"providerInstances": {"codex": {"driver": "codex", "config": {"enabled": False}}}}, {"claudeAgent"}),
-            ({"providers": {"codex": {"enabled": False}}}, {"claudeAgent"}),
-            ({"providers": {"codex": {"enabled": False}}, "providerInstances": {"codex": {"driver": "codex"}}}, everything),
-            ({"providers": {"codex": {"binaryPath": "/not/there"}}}, {"claudeAgent"}),
-            ({"providerInstances": {"antigravity": {"driver": "antigravity"}}}, everything),
-            ({"providerInstances": {"antigravity": {"driver": "antigravity", "enabled": True}}}, everything | {"antigravity"}),
-        ):
-            with self.subTest(settings=settings):
-                self.t3_settings(settings)
-                self.assertEqual(set(script.instances()), expected)
+        with patch.dict(os.environ, {"REFUSAL": "https://broam.example.com does not answer. Nothing was changed."}), \
+                patch.object(script.time, "sleep", side_effect=InterruptedError), self.assertRaises(InterruptedError):
+            self.apply()
+        self.assertEqual(self.made(), [])
+        self.assertIn("does not answer", (script.state_folder() / "broam.log").read_text())
 
     def test_a_new_antigravity_profile_gets_our_hooks_before_setup_writes_its_own(self):
         self.install()
@@ -255,17 +268,26 @@ class SetupTests(Installed):
         shared.parent.mkdir(parents=True)
         shared.write_text('{"wyrd": {}}')
         profiles = self.home / ".t3/userdata/providers/antigravity"
-        self.t3_settings({"providerInstances": {name: {"driver": "antigravity", "enabled": True} for name in ("antigravity", "empty", "theirs")}})
         file = lambda name: profiles / hashlib.sha256(name.encode()).hexdigest() / "config/hooks.json"
+        on = {"driver": "antigravity", "enabled": True}
+        self.t3_settings({"providers": {"antigravity": {"enabled": True}, "codex": {"enabled": True}}, "providerInstances": {
+            "empty": on, "theirs": on, "nested": {"driver": "antigravity", "config": {"enabled": True}},
+            "off": {**on, "enabled": False}, "unset": {"driver": "antigravity"}, "other": {"driver": "codex", "enabled": True}}})
         for name, content in (("empty", ""), ("theirs", "{}")):
             file(name).parent.mkdir(parents=True)
             file(name).write_text(content)
         self.apply()
-        self.assertEqual(file("antigravity").readlink(), shared)
-        self.assertEqual(file("empty").readlink(), shared)
+        for name in ("antigravity", "empty", "nested"):
+            self.assertEqual(file(name).readlink(), shared, name)
         self.assertEqual(file("theirs").read_text(), "{}")
         self.assertFalse(file("theirs").is_symlink())
+        self.assertEqual(len(list(profiles.iterdir())), 4)
         self.assertEqual(shared.read_text(), '{"wyrd": {}}')
+        # one that comes after the workspace has joined
+        self.t3_settings({"mcpServers": {"broam": self.tools()}, "providerInstances": {"later": on}})
+        self.apply()
+        self.assertEqual(len(self.made()), 1)
+        self.assertEqual(file("later").readlink(), shared)
 
     def test_tries_until_broam_answers_and_stops_when_the_address_goes(self):
         self.install()
@@ -324,6 +346,7 @@ class SetupTests(Installed):
                                ([f"/opt/theirs/{name}", "mcp"], None), ([f"/usr/local/lib/broam/{name}", "mcp", "more"], None), ("text", None)):
             with self.subTest(args=args):
                 self.assertEqual(script.hook_of({"transport": {"command": "node", "args": args}}), expected)
+        self.assertIsNone(script.hook_of({"transport": {"command": "node", "args": [f"/usr/local/lib/broam/{name}", "mcp"], "env": [{"name": "A", "value": "b"}]}}))
         self.assertIsNone(script.hook_of(None))
         self.assertIsNone(script.hook_of({"url": "https://example.com/mcp"}))
 
@@ -370,13 +393,29 @@ class SetupTests(Installed):
         self.gone()
         silent = Path(f"{self.calls}.silent")
         silent.touch()
-        with patch.object(script.time, "sleep", lambda _: None):
+        waits = []
+        def sleep(seconds):
+            waits.append(seconds)
+            if len(self.made()) == 12:  # T3 Code takes changes again, after more tries than joining would get
+                silent.unlink(missing_ok=True)
+        with patch.object(script.time, "sleep", sleep):
             self.apply()
-        self.assertFalse(script.settled())
-        silent.unlink()
-        self.apply()
+        self.assertGreater(len(self.made()), 12)
         self.assertIsNone(self.tools())
         self.assertTrue(script.settled())
+
+    def test_settings_that_cannot_be_read_do_not_show_that_broam_is_out(self):
+        self.install()
+        self.apply()
+        self.gone()
+        Path(f"{self.calls}.silent").touch()
+        settings = self.home / ".t3/userdata/settings.json"
+        whole = settings.read_text()
+        with patch.object(script, "in_background", lambda work: None), patch.object(script.time, "sleep", lambda _: settings.write_text(whole[:-5])), \
+                contextlib.redirect_stdout(io.StringIO()):
+            script.main()
+        self.assertFalse(script.settled())
+        self.assertTrue(script.leaving_command().exists())
 
     def test_leaves_a_setup_by_hand_alone_where_there_was_never_an_address(self):
         by_hand = {"mcpServers": {"broam": {"enabled": True, "transport": {"type": "stdio", "command": "node", "env": [],
