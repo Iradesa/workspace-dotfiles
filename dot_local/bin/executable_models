@@ -21,6 +21,16 @@ levels:
   A task's `complexity` is the level for execute, and its `risk` the level for review.
 """
 
+TYPES_HELP = """\
+exit status:
+  0  the types are listed
+  1  the lookup failed
+  2  wrong arguments
+
+example:
+  models types
+"""
+
 LIST_HELP = f"""\
 {LEVELS}
 Models are listed cheapest first. Take the first one whose REACHABLE is not `no`:
@@ -66,9 +76,12 @@ def client_key():
         result = subprocess.run(["xolotl-api-key"], capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise LookupFailed(f"cannot read this workspace's Xolotl key: {error}") from error
-    if result.returncode or not result.stdout.strip():
+    if result.returncode:
         raise LookupFailed(f"cannot read this workspace's Xolotl key: xolotl-api-key: {result.stderr.strip()}")
-    return result.stdout.strip()
+    key = result.stdout.strip()
+    if not re.fullmatch(r"[!-~]+", key):  # urllib would put the key in its error about an invalid header
+        raise LookupFailed("cannot read this workspace's Xolotl key: xolotl-api-key printed something else than one key")
+    return key
 
 
 def ask(**question):
@@ -120,7 +133,7 @@ def show_types(options):
 
 def show_models(options):
     question = {"work": options.type, "level": options.level}
-    if options.apart_from:
+    if options.apart_from is not None:
         question["apart_from"] = options.apart_from
     answer = ask(**question)
     entries = [{field: entry[field] for field in FIELDS} for entry in answer["models"]]
@@ -152,7 +165,7 @@ def main():
         epilog=f"{LEVELS}\nStart with `models types`, then `models list <type> <level>`.",
     )
     commands = parser.add_subparsers(required=True, metavar="<command>")
-    command("types", show_types, "list the types of work that models are trusted with")
+    command("types", show_types, "list the types of work that models are trusted with", epilog=TYPES_HELP)
     models = command("list", show_models, "list the models trusted with a type of work at a level", epilog=LIST_HELP)
     models.add_argument("type", help="a type of work, as `models types` lists them")
     models.add_argument("level", choices=("low", "normal", "high"), help="how demanding the work is")

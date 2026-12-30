@@ -40,7 +40,7 @@ class ModelsTests(unittest.TestCase):
         class Xolotl(BaseHTTPRequestHandler):
             def do_GET(self):
                 url = urlsplit(self.path)
-                requests.append((url.path, parse_qs(url.query), self.headers["Authorization"]))
+                requests.append((url.path, parse_qs(url.query, keep_blank_values=True), self.headers["Authorization"]))
                 self.send_response(test.status)
                 self.end_headers()
                 self.wfile.write(json.dumps(test.answer).encode())
@@ -106,6 +106,11 @@ class ModelsTests(unittest.TestCase):
         self.assertIn("no model is trusted with this apart from claude/example; run it again without", result.stderr)
         self.assertEqual(self.requests[0][1]["apart_from"], ["claude/example"])
 
+    def test_an_empty_maker_is_not_dropped_from_the_question(self):
+        self.status, self.answer = 400, {"error": {"message": "apart_from takes a maker"}}
+        self.run_command("list", "review", "high", "--apart-from", "", status=2)
+        self.assertEqual(self.requests[0][1]["apart_from"], [""])
+
     def test_nothing_reachable_is_listed_and_fails(self):
         self.answer["models"] = [entry("codex", "example-small", reachable=False)]
         result = self.run_command("list", "review", "high", status=3)
@@ -120,6 +125,12 @@ class ModelsTests(unittest.TestCase):
 
     def test_a_level_is_required(self):
         self.run_command("list", "execute", status=2)
+        self.assertEqual(self.requests, [])
+
+    def test_a_malformed_key_is_not_shown(self):
+        for printed in (f"{KEY}\\nmore", ""):
+            self.helper(f"printf '{printed}'")
+            self.assertIn("something else than one key", self.run_command("types", status=1).stderr)
         self.assertEqual(self.requests, [])
 
     def test_no_key_and_no_xolotl(self):
