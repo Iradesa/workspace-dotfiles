@@ -30,13 +30,13 @@ class RemovedFilesTests(unittest.TestCase):
             return (home / "models.yml").exists(), result.returncode, result.stderr
 
     def test_models_yml(self):
-        left, status, said = self.apply("Look it up in [models.yml](~/models.yml).\n")
-        self.assertTrue(left)
-        self.assertEqual(status, 1)
-        self.assertIn("models.yml: not managed", said)
-        for dispatch in ("Look it up with `models list`.\n", None):
+        for dispatch in ("Look it up in [models.yml](~/models.yml).\n", None):
             left, status, said = self.apply(dispatch)
-            self.assertEqual((left, status), (False, 0), said)
+            self.assertTrue(left)
+            self.assertEqual(status, 1)
+            self.assertIn("models.yml: not managed", said)
+        left, status, said = self.apply("Look it up with `models list`.\n")
+        self.assertEqual((left, status), (False, 0), said)
 
 
 if __name__ == "__main__":
