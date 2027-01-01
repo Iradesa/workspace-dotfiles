@@ -197,6 +197,16 @@ def pair_profile(profile, port, base_url):
         ) from exc
 
 
+def replace_read_only_default(profile, port):
+    # A session-quota pairing made first becomes t3c's default, and bare t3c commands then cannot operate.
+    if read_t3c_config().get("current") != f"session-quota-local-{port}":
+        return
+    try:
+        run_cmd(["t3c", "auth", "switch", profile])
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise PairingError(f"could not make {profile} the default t3c profile") from exc
+
+
 def main():
     prepend_local_bin()
     args = sys.argv[1:]
@@ -216,6 +226,7 @@ def main():
         pair_profile(profile, port, base_url)
         if not profile_is_ready(profile, port):
             raise PairingError("the local t3c pairing did not grant the required t3code-mcp scopes")
+    replace_read_only_default(profile, port)
 
     if args == ["--pair"]:
         return 0

@@ -82,6 +82,13 @@ class T3McpLocalTests(unittest.TestCase):
             "    print(json.dumps(['t3c', *args, {'stdin': stdin_text, 'servers': cfg_servers, 'creds_ok': creds_ok, 't3_server_url': os.environ.get('T3_SERVER_URL'), 't3_token': os.environ.get('T3_TOKEN')}]), file=log)\n"
             "state_path = pathlib.Path(os.environ['T3MCP_TEST_STATE'])\n"
             "state = json.loads(state_path.read_text()) if state_path.exists() else {'profiles': []}\n"
+            "if args == ['--version']:\n"
+            "    sys.exit(0)\n"
+            "if args[:2] == ['auth', 'switch']:\n"
+            "    data = json.loads(cfg_path.read_text())\n"
+            "    data['current'] = args[2]\n"
+            "    cfg_path.write_text(json.dumps(data))\n"
+            "    sys.exit(0)\n"
             "if args == ['--credential-store', 'file', '--json', 'auth', 'status']:\n"
             "    exit_code = state.get('status_exit_code', 0)\n"
             "    profiles = [p for p in state['profiles'] if creds_ok and p['name'] in cfg_servers]\n"
@@ -94,9 +101,11 @@ class T3McpLocalTests(unittest.TestCase):
             "    (cfg_dir / 'credentials').mkdir(parents=True, exist_ok=True)\n"
             "    data = json.loads(cfg_path.read_text()) if cfg_path.exists() else {'servers': {}}\n"
             "    data.setdefault('servers', {})[name] = {'url': server}\n"
+            "    data.setdefault('current', name)\n"
             "    cfg_path.write_text(json.dumps(data))\n"
             "    profiles = [p for p in state['profiles'] if p['name'] != name]\n"
-            f"    profiles.append({{'name': name, 'url': server, 'authenticated': True, 'scopes': {REQUIRED_SCOPES!r}}})\n"
+            f"    scopes = ['orchestration:read'] if name.startswith('session-quota') else {REQUIRED_SCOPES!r}\n"
+            "    profiles.append({'name': name, 'url': server, 'authenticated': True, 'scopes': scopes})\n"
             "    state['profiles'] = profiles\n"
             "    state_path.write_text(json.dumps(state))\n"
             "    print(f'Paired {name} ({server}).')\n"
@@ -292,6 +301,93 @@ class T3McpLocalTests(unittest.TestCase):
         result = self.run_cmd("--pair")
         self.assertEqual(result.returncode, 1)
         self.assertIn("already in use for another server", result.stderr)
+
+    def write_config(self, current, *profiles):
+        cfg = self.home / ".config/t3c/config.json"
+        (cfg.parent / "credentials").mkdir(parents=True, exist_ok=True)
+        cfg.write_text(json.dumps({
+            "current": current,
+            "servers": {name: {"url": "http://127.0.0.1:3773"} for name in profiles},
+        }))
+
+    def current_profile(self):
+        return json.loads((self.home / ".config/t3c/config.json").read_text())["current"]
+
+    def test_pair_replaces_read_only_session_quota_default(self):
+        self.write_config("session-quota-local-3773", "session-quota-local-3773")
+        result = self.run_cmd("--pair")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.current_profile(), "t3mcp-local-3773")
+
+        # A profile that is already paired is enough to repair the default.
+        self.write_config("session-quota-local-3773", "session-quota-local-3773", "t3mcp-local-3773")
+        self.log.unlink()
+        result = self.run_cmd("--pair")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.current_profile(), "t3mcp-local-3773")
+        self.assertFalse(any(call[0] == "t3" for call in self.calls()))
+
+    def test_pair_preserves_a_default_the_user_chose(self):
+        self.write_config("mine", "mine", "session-quota-local-3773")
+        result = self.run_cmd("--pair")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.current_profile(), "mine")
+
+    @unittest.skipUnless(shutil.which("node") and shutil.which("npm"), "needs Node and npm")
+    def test_apply_hooks_leave_the_full_scope_profile_as_default_on_a_fresh_home(self):
+        self.env["PATH"] = f"{self.bin}{os.pathsep}{self.env['PATH']}"
+        self.env["NPM_CONFIG_PREFIX"] = str(self.root / "npm")
+        quota = self.bin / "session-quota"
+        subprocess.run(
+            [
+                "chezmoi", "--source", str(REPO), "--destination", str(self.home),
+                "--config", str(self.config),
+                "--persistent-state", str(self.root / "state.boltdb"),
+                "--cache", str(self.root / "cache"),
+                "apply", str(quota),
+            ],
+            check=True, env=self.env, capture_output=True, timeout=10,
+        )
+        npm_root = subprocess.check_output(["npm", "root", "-g"], env=self.env, text=True).strip()
+        package = Path(npm_root) / "@wyrd-company/t3code-lib"
+        package.mkdir(parents=True)
+        (package / "package.json").write_text(json.dumps({
+            "exports": {".": {"import": "./fixture.mjs"}, "./package.json": "./package.json"},
+        }))
+        (package / "fixture.mjs").write_text("""
+import { existsSync, readFileSync } from "node:fs";
+const read = path => existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+export class ProfileManager {
+  async list() {
+    const { servers = {} } = read(process.env.HOME + "/.config/t3c/config.json");
+    return Object.entries(servers).map(([name, { url }]) => ({ name, url }));
+  }
+  async resolveProfile(name) { return { name }; }
+}
+export const T3Client = {
+  create({ name }) {
+    const profile = read(process.env.T3MCP_TEST_STATE).profiles?.find(entry => entry.name === name);
+    return {
+      auth: { descriptor: async () => ({}), sessionState: async () => profile },
+      close: async () => {},
+    };
+  },
+};
+""")
+        hooks = sorted(path for path in REPO.glob("run_after_*.sh") if "--pair" in path.read_text())
+        self.assertTrue(hooks)
+        for hook in hooks:
+            result = subprocess.run(
+                ["bash", str(hook)], env=self.env, capture_output=True, text=True, timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        self.assertEqual(self.current_profile(), "t3mcp-local-3773")
+        result = subprocess.run([str(quota), "--pair"], env=self.env, capture_output=True, text=True, timeout=10)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.current_profile(), "t3mcp-local-3773")
+        servers = json.loads((self.home / ".config/t3c/config.json").read_text())["servers"]
+        self.assertEqual(list(servers), ["t3mcp-local-3773"])
 
     def test_invalid_port_fails(self):
         result = self.run_cmd("--pair", T3CODE_PORT="99999")
